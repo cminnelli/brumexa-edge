@@ -302,6 +302,16 @@
         </div>
       </div>
 
+      <!-- § Entornos (ej. "Producción" / "Local"): cada uno guarda su propio
+           servidor + ID + clave. Tocar uno carga sus datos abajo para editarlo;
+           "Usar este" lo aplica. El activo se marca con "en uso". -->
+      <div id="creds-envs" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:1rem"></div>
+
+      <div class="field" id="field-env-name" style="margin-bottom:1rem; display:none">
+        <label class="field-label" for="inp-env-name">Nombre del entorno</label>
+        <input type="text" id="inp-env-name" class="setup-input" placeholder="Producción, Local…" autocomplete="off" spellcheck="false" />
+      </div>
+
       <div class="field-row" style="margin-bottom:1rem">
         <div class="field">
           <label class="field-label" for="inp-rag-url">Servidor</label>
@@ -321,22 +331,14 @@
         </div>
       </div>
 
-      <div class="connect-row">
-        <button class="btn-connect" id="btn-save-creds" style="flex:none; padding:9px 20px">Guardar</button>
+      <div class="connect-row" style="flex-wrap:wrap; gap:8px">
+        <button class="btn-connect" id="btn-use-env" style="flex:none; padding:9px 20px">Usar este</button>
+        <button class="btn-ghost" id="btn-save-creds" type="button" style="flex:none; padding:9px 20px; font-size:13px">Guardar</button>
         <button class="btn-ghost" id="btn-test-creds" type="button" style="flex:none; padding:9px 20px; font-size:13px">Probar conexión</button>
+        <button class="btn-ghost" id="btn-delete-env" type="button" style="flex:none; padding:9px 14px; font-size:13px; color:var(--muted); display:none">Borrar</button>
       </div>
       <div id="creds-save-result" style="margin-top:10px"></div>
       <div id="creds-test-result" style="margin-top:10px"></div>
-
-      <!-- § Presets — 2-3 sets de credenciales guardados (ej. "Local"/"Prod")
-           para switchear rápido sin retipear. "Usar" solo CARGA los 3 campos
-           de arriba — no aplica nada hasta que tocás "Guardar credenciales".
-           "Guardar acá" toma lo que hay tipeado AHORA arriba y lo guarda en
-           ese slot, con el nombre puesto al lado. -->
-      <details class="tech-details" style="margin-top:14px">
-        <summary>Cuentas guardadas</summary>
-        <div id="creds-presets-list" style="display:flex; flex-direction:column; gap:8px; margin-top:0.75rem"></div>
-      </details>
     </div>
 
     <!-- § WiFi — antes solo se podía ver/cambiar entrando a /setup (pensado
@@ -1873,17 +1875,6 @@
     }
   }
 
-  document.getElementById('btn-save-creds').addEventListener('click', () => {
-    saveFields({
-      ragApiUrl:  document.getElementById('inp-rag-url').value.trim(),
-      deviceId:   document.getElementById('inp-device-id').value.trim(),
-      apiKey:     document.getElementById('inp-api-key').value.trim(),
-    }, {
-      btn:    document.getElementById('btn-save-creds'),
-      result: document.getElementById('creds-save-result'),
-      okMsg:  'Guardado. Tocá "Probar conexión" para confirmar',
-    });
-  });
 
   document.getElementById('btn-test-creds').addEventListener('click', async () => {
     const btn = document.getElementById('btn-test-creds');
@@ -1906,213 +1897,144 @@
     }
   });
 
-  // ─── Presets de credenciales ──────────────────────────────────────────────
-  // Dinámico: solo se muestran los slots que tienen algo guardado — máximo 3.
-  // Todo inline, nada de prompt()/confirm()/alert() nativos del navegador —
-  // "Nuevo preset" abre un input ahí mismo, y borrar pide confirmación con
-  // un "¿Seguro? Sí/No" que reemplaza el botón en el momento, en vez de un
-  // cartel del sistema operativo encima de la página.
-  function _presetIsEmpty(p) { return !(p.name || p.ragApiUrl || p.deviceId || p.apiKey); }
+  // ─── Entornos de la cuenta (ej. "Producción" / "Local") ──────────────────
+  // Botones arriba de los campos, uno por entorno guardado (hasta 3, en
+  // CREDS_PRESET_n_* del .env). Tocar uno carga SUS datos en los campos para
+  // verlo o editarlo; "Usar este" lo guarda y lo aplica (la Pi se conecta con
+  // ese); "Guardar" solo guarda los cambios del entorno (si es el que está en
+  // uso, también lo aplica). Antes los entornos se guardaban copiando lo que
+  // estuviera tipeado en los campos activos y era fácil pisar uno con otro.
+  const Envs = (() => {
+    const $ = (id) => document.getElementById(id);
+    const fields = () => ({ ragApiUrl: $('inp-rag-url').value.trim(), deviceId: $('inp-device-id').value.trim(), apiKey: $('inp-api-key').value.trim() });
+    const setFields = (v) => { $('inp-rag-url').value = v.ragApiUrl || ''; $('inp-device-id').value = v.deviceId || ''; $('inp-api-key').value = v.apiKey || ''; };
+    const isEmpty = (p) => !(p.name || p.ragApiUrl || p.deviceId || p.apiKey);
+    const same = (a, b) => a.ragApiUrl === b.ragApiUrl && a.deviceId === b.deviceId && a.apiKey === b.apiKey;
+    const result = () => $('creds-save-result');
 
-  let _presetAdding        = false; // mostrando el input de "nombre" para agregar uno
-  let _presetConfirmDelete = null;  // slot esperando el "¿Seguro?", o null
-  let _presetError         = '';
+    let presets = [];   // los 3 slots, vacíos incluidos
+    let inUse = null;   // credencial aplicada ahora mismo (lo que tiene el .env)
+    let selected = null; // slot elegido; null = sin entorno (muestra la que está en uso)
+    let confirmDelete = false;
 
-  async function loadCredsPresets() {
-    const list = document.getElementById('creds-presets-list');
-    let presets;
-    try {
-      ({ presets } = await fetch('/setup/creds-presets').then(r => r.json()));
-    } catch {
-      list.innerHTML = '<div class="field-hint">No se pudieron cargar las cuentas guardadas.</div>';
-      return;
-    }
-
-    const filled   = presets.filter(p => !_presetIsEmpty(p));
-    const freeSlot = presets.find(_presetIsEmpty);
-
-    // "Activa" = coincide EXACTO con lo que hay ahora mismo en los 3 campos
-    // de arriba (que reflejan la credencial realmente en uso, no un
-    // borrador) — así se ve de un vistazo cuál es la que está aplicada,
-    // sin necesitar un flag de "predeterminada" aparte.
-    const curUrl    = document.getElementById('inp-rag-url').value.trim();
-    const curDevice = document.getElementById('inp-device-id').value.trim();
-    const curKey    = document.getElementById('inp-api-key').value.trim();
-    const isActive = (p) => p.ragApiUrl === curUrl && p.deviceId === curDevice && p.apiKey === curKey;
-
-    const rowsHtml = filled.length
-      ? filled.map(p => {
-          if (String(p.slot) === String(_presetConfirmDelete)) {
-            return `
-              <div class="preset-row">
-                <span style="flex:1; font-size:12.5px; color:var(--danger)">¿Borrar "${esc(p.name) || 'sin nombre'}"?</span>
-                <button class="btn-ghost" type="button" style="flex:none; color:var(--danger); border-color:var(--danger)" data-preset-confirm-delete="${p.slot}">Sí, borrar</button>
-                <button class="btn-ghost" type="button" style="flex:none" data-preset-cancel-delete="${p.slot}">Cancelar</button>
-              </div>`;
-          }
-          const active = isActive(p);
-          return `
-            <div class="preset-row"${active ? ' style="border-color:var(--success)"' : ''}>
-              <span style="flex:1; font-size:12.5px; color:${active ? 'var(--success)' : 'var(--text2)'}; font-weight:${active ? 600 : 400}">
-                ${esc(p.name) || '(sin nombre)'}${active ? ' · activa' : ''}
-              </span>
-              ${active
-                ? `<span style="flex:none; font-size:11px; color:var(--success); opacity:.8">En uso</span>`
-                : `<button class="btn-ghost btn-ghost--accent" type="button" style="flex:none" data-preset-use="${p.slot}">Usar</button>`}
-              <button class="btn-ghost" type="button" style="flex:none" data-preset-update="${p.slot}" title="Pisar este preset con lo que hay tipeado arriba ahora">↻</button>
-              <button class="btn-ghost" type="button" style="flex:none; color:var(--muted)" data-preset-delete="${p.slot}" title="Borrar">✕</button>
-            </div>`;
-        }).join('')
-      : '<div class="field-hint" style="margin:0">Todavía no guardaste ningún preset.</div>';
-
-    let addHtml;
-    if (!freeSlot) {
-      addHtml = '<div class="field-hint" style="margin-top:6px">Ya tenés los 3 slots usados — borrá uno para guardar otro.</div>';
-    } else if (_presetAdding) {
-      addHtml = `
-        <div class="preset-row" style="margin-top:6px; background:transparent">
-          <input type="text" class="setup-input" style="flex:1" id="inp-preset-new-name"
-                 placeholder="Nombre (ej. Local, Producción)" autocomplete="off" spellcheck="false" />
-          <button class="btn-ghost btn-ghost--accent" type="button" style="flex:none" id="btn-preset-confirm-add">Guardar</button>
-          <button class="btn-ghost" type="button" style="flex:none" id="btn-preset-cancel-add">Cancelar</button>
-        </div>`;
-    } else {
-      addHtml = `<button class="btn-ghost" type="button" id="btn-preset-add" style="margin-top:6px">+ Nuevo preset</button>`;
-    }
-
-    const errorHtml = _presetError
-      ? `<div class="flow-note bad" style="margin-top:6px">${esc(_presetError)}</div>`
-      : '';
-
-    list.innerHTML = rowsHtml + addHtml + errorHtml;
-    if (errorHtml) setTimeout(loadCredsPresets, 4000); // se borra solo, mismo criterio que flash()
-    _presetError = ''; // se muestra una vez, no se re-imprime en cada render
-
-    if (_presetAdding) document.getElementById('inp-preset-new-name')?.focus();
-
-    // "Usar" APLICA de una — antes solo cargaba los campos y había que
-    // tocar "Guardar credenciales" aparte; eso hacía que pareciera que
-    // seguía usando la conexión vieja (nunca se llegaba a guardar la
-    // nueva). Ahora es un solo click: mismo POST que ya usa "Guardar
-    // credenciales", y después re-renderiza para marcar esta como activa.
-    list.querySelectorAll('[data-preset-use]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const p = presets.find(x => String(x.slot) === btn.dataset.presetUse);
-        if (!p) return;
-        const result = document.getElementById('creds-save-result');
-        const restoreText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Aplicando…';
-        try {
-          const res = await fetch('/setup/config', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ragApiUrl: p.ragApiUrl, deviceId: p.deviceId, apiKey: p.apiKey }),
-          }).then(r => r.json());
-          if (!res.ok) throw new Error(res.error || 'error desconocido');
-          document.getElementById('inp-rag-url').value   = p.ragApiUrl;
-          document.getElementById('inp-device-id').value = p.deviceId;
-          document.getElementById('inp-api-key').value    = p.apiKey;
-          flash(result, `<div class="flow-note ok">✔ Usando "${esc(p.name) || 'preset sin nombre'}"</div>`, 3000);
-          loadCredsPresets(); // re-renderiza para marcar esta fila como "activa"
-        } catch (e) {
-          btn.disabled = false;
-          btn.textContent = restoreText;
-          flash(result, `<div class="flow-note bad">✘ ${esc(e.message)}</div>`);
-        }
-      });
-    });
-
-    // Actualizar = mismo slot, mismo nombre, pero con los valores que haya
-    // AHORA en los 3 campos de arriba — para cambiar un preset sin borrar y
-    // recrearlo.
-    list.querySelectorAll('[data-preset-update]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const p = presets.find(x => String(x.slot) === btn.dataset.presetUpdate);
-        if (!p) return;
-        const result = document.getElementById('creds-save-result');
-        btn.disabled = true;
-        try {
-          const res = await fetch('/setup/creds-presets', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              slot: p.slot,
-              name: p.name,
-              ragApiUrl: document.getElementById('inp-rag-url').value.trim(),
-              deviceId:  document.getElementById('inp-device-id').value.trim(),
-              apiKey:    document.getElementById('inp-api-key').value.trim(),
-            }),
-          }).then(r => r.json());
-          if (!res.ok) throw new Error(res.error || 'error desconocido');
-          flash(result, `<div class="flow-note ok">✔ "${esc(p.name) || 'preset'}" actualizado con lo de arriba</div>`, 3000);
-        } catch (e) {
-          flash(result, `<div class="flow-note bad">✘ ${esc(e.message)}</div>`);
-        }
-        loadCredsPresets();
-      });
-    });
-
-    list.querySelectorAll('[data-preset-delete]').forEach(btn => {
-      btn.addEventListener('click', () => { _presetConfirmDelete = btn.dataset.presetDelete; loadCredsPresets(); });
-    });
-    list.querySelectorAll('[data-preset-cancel-delete]').forEach(btn => {
-      btn.addEventListener('click', () => { _presetConfirmDelete = null; loadCredsPresets(); });
-    });
-    // Borrar = guardar el mismo slot con todo vacío — no hace falta un
-    // endpoint aparte, el POST ya sabe sobreescribir.
-    list.querySelectorAll('[data-preset-confirm-delete]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const slot = btn.dataset.presetConfirmDelete;
-        btn.disabled = true;
-        try {
-          const res = await fetch('/setup/creds-presets', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ slot, name: '', ragApiUrl: '', deviceId: '', apiKey: '' }),
-          }).then(r => r.json());
-          if (!res.ok) throw new Error(res.error || 'error desconocido');
-          _presetConfirmDelete = null;
-        } catch (e) {
-          _presetError = `No se pudo borrar: ${e.message}`;
-        }
-        loadCredsPresets();
-      });
-    });
-
-    document.getElementById('btn-preset-add')?.addEventListener('click', () => { _presetAdding = true; loadCredsPresets(); });
-    document.getElementById('btn-preset-cancel-add')?.addEventListener('click', () => { _presetAdding = false; loadCredsPresets(); });
-    document.getElementById('btn-preset-confirm-add')?.addEventListener('click', async () => {
-      if (!freeSlot) return; // no debería poder pasar (el botón no aparece sin slot libre), por las dudas
-      const nameInput = document.getElementById('inp-preset-new-name');
-      const name = nameInput.value.trim();
-      const btn = document.getElementById('btn-preset-confirm-add');
-      btn.disabled = true;
+    async function load() {
       try {
-        const res = await fetch('/setup/creds-presets', {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slot: freeSlot.slot,
-            name,
-            ragApiUrl: document.getElementById('inp-rag-url').value.trim(),
-            deviceId:  document.getElementById('inp-device-id').value.trim(),
-            apiKey:    document.getElementById('inp-api-key').value.trim(),
-          }),
-        }).then(r => r.json());
-        if (!res.ok) throw new Error(res.error || 'error desconocido');
-        _presetAdding = false;
-      } catch (e) {
-        _presetError = `No se pudo guardar: ${e.message}`;
+        const [cfg, pr] = await Promise.all([
+          fetch('/setup/config', { cache: 'no-store' }).then(r => r.json()),
+          fetch('/setup/creds-presets', { cache: 'no-store' }).then(r => r.json()),
+        ]);
+        inUse = { ragApiUrl: cfg.ragApiUrl || '', deviceId: cfg.deviceId || '', apiKey: cfg.apiKey || '' };
+        presets = pr.presets || [];
+      } catch {
+        $('creds-envs').innerHTML = '<div class="field-hint">No se pudieron cargar los entornos guardados.</div>';
+        return;
       }
-      loadCredsPresets();
+      const active = presets.find(p => !isEmpty(p) && same(p, inUse));
+      select(active ? active.slot : null);
+    }
+
+    function select(slot) {
+      selected = slot;
+      confirmDelete = false;
+      const p = presets.find(x => x.slot === slot);
+      setFields(p || inUse || {});
+      $('inp-env-name').value = p ? p.name : '';
+      render();
+      if (p && isEmpty(p)) $('inp-env-name').focus();
+    }
+
+    function render() {
+      const filled = presets.filter(p => !isEmpty(p));
+      const free = presets.find(isEmpty);
+      const pill = (label, on, attrs, dot) =>
+        `<button type="button" class="btn-ghost${on ? ' btn-ghost--accent' : ''}" style="flex:none; padding:6px 14px; font-size:12.5px; font-weight:${on ? 600 : 400}" ${attrs}>`
+        + `${dot ? '<span style="color:var(--success)">●</span> ' : ''}${label}</button>`;
+      let html = filled.map(p => pill(esc(p.name) || '(sin nombre)', p.slot === selected, `data-env="${p.slot}"`, inUse && same(p, inUse))).join('');
+      if (free) html += pill('+ Nuevo', free.slot === selected, `data-env="${free.slot}"`, false);
+      if (!filled.length) html += '<span class="field-hint" style="align-self:center">Creá un entorno (ej. "Producción" y "Local") para cambiar con un toque.</span>';
+      $('creds-envs').innerHTML = html;
+      $('creds-envs').querySelectorAll('[data-env]').forEach(b => b.addEventListener('click', () => select(Number(b.dataset.env))));
+
+      const p = presets.find(x => x.slot === selected);
+      $('field-env-name').style.display = p ? '' : 'none';
+      $('btn-delete-env').style.display = p && !isEmpty(p) ? '' : 'none';
+      $('btn-delete-env').textContent = confirmDelete ? '¿Seguro? Tocá de nuevo' : 'Borrar';
+      $('btn-delete-env').style.color = confirmDelete ? 'var(--danger)' : 'var(--muted)';
+      const usingIt = p && inUse && same(p, inUse) && same(fields(), inUse);
+      $('btn-use-env').textContent = !p ? 'Guardar y usar' : usingIt ? 'En uso ✓' : 'Usar este';
+      $('btn-use-env').disabled = !!usingIt;
+      $('btn-save-creds').style.display = p ? '' : 'none';
+    }
+
+    async function savePreset(p) {
+      const name = $('inp-env-name').value.trim();
+      if (!name) throw new Error('Ponele un nombre al entorno (ej. "Local")');
+      const res = await fetch('/setup/creds-presets', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slot: p.slot, name, ...fields() }),
+      }).then(r => r.json());
+      if (!res.ok) throw new Error(res.error || 'no se pudo guardar el entorno');
+      Object.assign(p, { name, ...fields() });
+    }
+
+    async function apply() {
+      const v = fields();
+      if (!v.ragApiUrl || !v.deviceId || !v.apiKey) throw new Error('Faltan datos: servidor, ID del dispositivo y clave son obligatorios');
+      const res = await fetch('/setup/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v),
+      }).then(r => r.json());
+      if (!res.ok) throw new Error(res.error || 'no se pudo aplicar');
+      inUse = v;
+    }
+
+    async function run(btn, fn) {
+      const restore = btn.textContent;
+      btn.disabled = true;
+      try { flash(result(), `<div class="flow-note ok">✔ ${esc(await fn())}</div>`); }
+      catch (e) { flash(result(), `<div class="flow-note bad">✘ ${esc(e.message)}</div>`); }
+      btn.textContent = restore;
+      btn.disabled = false;
+      render();
+    }
+
+    $('btn-use-env').addEventListener('click', (e) => run(e.currentTarget, async () => {
+      const p = presets.find(x => x.slot === selected);
+      if (p) await savePreset(p);
+      await apply();
+      return `Conectada con ${p ? `"${p.name}"` : 'estos datos'}. Tocá "Probar conexión" para confirmar`;
+    }));
+
+    $('btn-save-creds').addEventListener('click', (e) => run(e.currentTarget, async () => {
+      const p = presets.find(x => x.slot === selected);
+      if (!p) return 'Nada para guardar';
+      const wasInUse = inUse && same(p, inUse);
+      await savePreset(p);
+      if (wasInUse) { await apply(); return `"${p.name}" guardado y aplicado (es el que está en uso)`; }
+      return `"${p.name}" guardado`;
+    }));
+
+    $('btn-delete-env').addEventListener('click', (e) => {
+      if (!confirmDelete) { confirmDelete = true; render(); setTimeout(() => { confirmDelete = false; render(); }, 4000); return; }
+      run(e.currentTarget, async () => {
+        const p = presets.find(x => x.slot === selected);
+        const res = await fetch('/setup/creds-presets', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slot: p.slot, name: '', ragApiUrl: '', deviceId: '', apiKey: '' }),
+        }).then(r => r.json());
+        if (!res.ok) throw new Error(res.error || 'no se pudo borrar');
+        const name = p.name;
+        Object.assign(p, { name: '', ragApiUrl: '', deviceId: '', apiKey: '' });
+        select(null);
+        return `"${name}" borrado (la conexión en uso no cambia)`;
+      });
     });
-    // Enter en el input = mismo que tocar "Guardar".
-    document.getElementById('inp-preset-new-name')?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('btn-preset-confirm-add')?.click();
-    });
-  }
-  loadCredsPresets();
+
+    // Mientras se edita, el botón "Usar este" refleja si hay cambios sin aplicar.
+    ['inp-rag-url', 'inp-device-id', 'inp-api-key'].forEach(id => $(id).addEventListener('input', render));
+
+    return { load };
+  })();
+  Envs.load();
 
 
   // ─── Sliders "en vivo": arrastrás y ya se aplica, sin botón "Guardar" ────

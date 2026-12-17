@@ -465,12 +465,10 @@ app.post('/setup/custom-colors', express.json(), (req, res) => {
   }
 });
 
-// ─── Presets de credenciales — 2-3 sets guardados (ej. "Local"/"Prod") para
-// switchear rápido sin tener que volver a tipear servidor/device/API key
-// cada vez. Guardar un preset NO aplica nada — solo lo deja disponible para
-// cargar en los campos de arriba; recién "Guardar credenciales" (el botón
-// que ya existe) lo hace la credencial activa. Mismo criterio de .env que
-// el resto de /setup/config, 3 slots fijos (CREDS_PRESET_1/2/3_*).
+// ─── Entornos de la cuenta — hasta 3 sets guardados (ej. "Producción"/"Local")
+// para cambiar con un toque sin volver a tipear servidor/ID/clave. Guardar
+// un entorno NO lo aplica: eso lo hace el panel con POST /setup/config
+// ("Usar este"). 3 slots fijos en el .env (CREDS_PRESET_1/2/3_*).
 const CREDS_PRESET_SLOTS = 3;
 
 app.get('/setup/creds-presets', (_req, res) => {
