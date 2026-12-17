@@ -1966,9 +1966,18 @@
       $('btn-save-creds').style.display = p ? '' : 'none';
     }
 
+    // Las claves son "brx_" + 64 caracteres (68 en total). Una pegada a
+    // medias da 401 y, tras 10 intentos, la API bloquea la Pi 15 minutos.
+    function checkKey(key) {
+      if (key && !/^brx_[0-9a-f]{64}$/i.test(key)) {
+        throw new Error(`La clave parece incompleta o mal pegada: tiene ${key.length} caracteres y deberían ser 68 (empieza con "brx_")`);
+      }
+    }
+
     async function savePreset(p) {
       const name = $('inp-env-name').value.trim();
       if (!name) throw new Error('Ponele un nombre al entorno (ej. "Local")');
+      checkKey(fields().apiKey);
       const res = await fetch('/setup/creds-presets', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slot: p.slot, name, ...fields() }),
@@ -1980,6 +1989,7 @@
     async function apply() {
       const v = fields();
       if (!v.ragApiUrl || !v.deviceId || !v.apiKey) throw new Error('Faltan datos: servidor, ID del dispositivo y clave son obligatorios');
+      checkKey(v.apiKey);
       const res = await fetch('/setup/config', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v),
       }).then(r => r.json());
