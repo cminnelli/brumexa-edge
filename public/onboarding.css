@@ -1,0 +1,112 @@
+/* Onboarding de Brumexa — mobile first, sin recursos externos. */
+:root {
+  --bg: #05070d;
+  --card: rgba(255, 255, 255, .04);
+  --line: rgba(255, 255, 255, .09);
+  --text: #eef3ff;
+  --muted: #8d99b3;
+  --blue: #3d8bff;
+  --cyan: #5ad8ff;
+  --green: #3ee08f;
+  --red: #ff5a6e;
+  --radius: 18px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body {
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.bg {
+  position: fixed; inset: 0; z-index: -1;
+  background:
+    radial-gradient(60% 45% at 50% 18%, rgba(61, 139, 255, .22), transparent 70%),
+    radial-gradient(50% 40% at 85% 95%, rgba(90, 216, 255, .08), transparent 70%),
+    var(--bg);
+}
+.app {
+  max-width: 440px; margin: 0 auto; min-height: 100%;
+  padding: calc(24px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+
+/* ── Orbe: la presencia de Brumexa. Refleja la etapa, igual que las luces. ── */
+.orb-wrap { display: flex; justify-content: center; margin: 18px 0 26px; }
+.orb {
+  --c: var(--blue);
+  width: 132px; height: 132px; border-radius: 50%; position: relative;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 85%, white) 0%, var(--c) 38%, color-mix(in srgb, var(--c) 25%, transparent) 70%, transparent 72%);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--c) 55%, transparent), 0 0 140px color-mix(in srgb, var(--c) 25%, transparent);
+  transition: --c .8s, box-shadow .8s;
+  animation: breathe 2.6s ease-in-out infinite;
+}
+.orb span {
+  position: absolute; inset: -14px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  opacity: 0;
+}
+.orb[data-fx="welcome"]      { animation: breathe 2.6s ease-in-out infinite, bloom 1.8s ease-out; }
+.orb[data-fx="configuring"]  { animation: breathe 4s ease-in-out infinite; }
+.orb[data-fx="connecting"],
+.orb[data-fx="initializing"] { animation: breathe 1.4s ease-in-out infinite; }
+.orb[data-fx="connecting"] span,
+.orb[data-fx="initializing"] span { animation: ripple 1.6s ease-out infinite; }
+.orb[data-fx="error"]        { --c: var(--red); animation: breathe 3s ease-in-out infinite; }
+.orb[data-fx="success"],
+.orb[data-fx="done"]         { --c: var(--green); animation: breathe 3s ease-in-out infinite; }
+.orb[data-fx="initializing"] { --c: #2fd6c0; }
+@property --c { syntax: '<color>'; inherits: true; initial-value: #3d8bff; }
+@keyframes breathe { 0%, 100% { transform: scale(.94); filter: brightness(.85); } 50% { transform: scale(1); filter: brightness(1.1); } }
+@keyframes bloom   { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes ripple  { from { transform: scale(.9); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+
+/* ── Pantallas ── */
+.screen { display: none; flex-direction: column; gap: 14px; animation: enter .45s ease both; }
+.screen.on { display: flex; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+h1 { font-size: 27px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; margin: 0; text-align: center; }
+p  { margin: 0; color: #c8d2e8; text-align: center; }
+b  { color: var(--text); font-weight: 600; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.center { text-align: center; }
+.error-text { color: #ffb3bd; background: rgba(255, 90, 110, .1); border: 1px solid rgba(255, 90, 110, .25); border-radius: 14px; padding: 12px 14px; }
+
+/* ── Botones / inputs ── */
+.btn {
+  display: block; width: 100%; text-align: center; text-decoration: none;
+  border: 0; border-radius: var(--radius); padding: 16px 18px; font: inherit; font-weight: 600; cursor: pointer;
+  color: var(--text); background: var(--card); border: 1px solid var(--line);
+}
+.btn.primary { background: linear-gradient(135deg, #2f7bff, #29b6ff); border: 0; box-shadow: 0 8px 28px rgba(47, 123, 255, .35); color: #fff; }
+.btn.primary:disabled { opacity: .5; }
+.btn.ghost { background: transparent; }
+.btn.link { background: none; border: 0; color: var(--muted); padding: 8px; font-weight: 500; }
+.row { display: flex; gap: 10px; }
+.row .btn { font-size: 14px; padding: 13px 10px; }
+.input {
+  width: 100%; padding: 16px; font: inherit; color: var(--text);
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: var(--radius); outline: none;
+}
+.input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(61, 139, 255, .2); }
+.pass-field { position: relative; }
+.pass-field .input { padding-right: 70px; }
+.eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--cyan); font: inherit; font-size: 14px; padding: 8px; cursor: pointer; }
+
+/* ── Lista de redes ── */
+.net-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
+.net-list li {
+  display: flex; align-items: center; gap: 12px; padding: 15px 16px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+}
+.net-list li:active { transform: scale(.99); border-color: var(--blue); }
+.net-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-lock { color: var(--muted); font-size: 12px; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+.bars i { width: 3px; background: rgba(255, 255, 255, .18); border-radius: 1px; }
+.bars i:nth-child(1) { height: 25%; } .bars i:nth-child(2) { height: 50%; } .bars i:nth-child(3) { height: 75%; } .bars i:nth-child(4) { height: 100%; }
+.bars i.on { background: var(--cyan); }
+
+/* ── Aviso arriba (simulación / modo prueba) ── */
+.banner { font-size: 13px; text-align: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 196, 0, .1); border: 1px solid rgba(255, 196, 0, .3); color: #ffd866; }
+.banner button { margin-left: 6px; background: none; border: 0; color: #fff; text-decoration: underline; font: inherit; cursor: pointer; }

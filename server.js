@@ -107,6 +107,9 @@ const { startRecording, stopRecording, getStatus,
         listRecordings, RECORDINGS_DIR,
         reserveBrowserFilename, saveBrowserRecording,
         deleteRecording, boostCaptureGain } = require('./lib/recorder');
+const { captiveMiddleware } = require('./lib/wifi');
+const onboarding = require('./lib/onboarding');
+const voicePrompts = require('./lib/voice-prompts');
 const { setupWifi, autoStartAP, startHealthMonitor, getStatus: getWifiStatus, getStatusAsync: getWifiStatusAsync, setApSsid, setApPass, DEFAULT_AP_PASS, reconnectNow: reconnectWifiNow, getNetworkHealth: getWifiNetworkHealth } = require('./lib/wifi');
 const { setupLocalDebug, getSystemInfo }                = require('./lib/local-debug');
 const { setupSystemFixes }                              = require('./lib/system-fixes');
@@ -174,7 +177,7 @@ const app = express();
 // Cada línea logueada pasa por lib/log-stream.js y se retransmite por
 // WebSocket a quien tenga /logs abierto — a ese volumen es puro ruido (y
 // trabajo de más) sin beneficio real de diagnóstico.
-const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status']);
+const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status', '/onboarding/state', '/onboarding/presence', '/onboarding/dev/info']);
 app.use((req, _res, next) => {
   // Sin timestamp manual acá — lib/log-stream.js ya le agrega hora+ms a
   // TODO console.log centralizado (ver _patchConsole), con más precisión
@@ -184,6 +187,11 @@ app.use((req, _res, next) => {
   }
   next();
 });
+
+// Portal cautivo (AP activo: dominios ajenos → /onboarding) y, en el primer
+// uso, "/" → /onboarding. ANTES de express.static: si no, "/" sirve el panel.
+app.use(captiveMiddleware);
+app.use(onboarding.middleware);
 
 // Los .html nunca se cachean (evita servir una versión vieja del panel tras
 // un deploy) — los assets versionados (app.js?v=N, etc.) sí pueden cachear.
@@ -1506,6 +1514,9 @@ function _wakeOffline(reason) {
 
 function _onWake({ forceOffline } = {}) {
   if (lkSession.isActive() || questionCapture.isActive()) return;
+  // Bienvenida en curso: no hay red todavía y reintentar el Wi-Fi bajaría el
+  // AP al que está conectado el celular. Le recuerda qué hacer.
+  if (onboarding.isFirstRun()) { voicePrompts.play('configuracion'); return; }
   const offline = forceOffline || _offlineReason();
   // Ventana caliente: la sala y el agente siguen de la charla anterior.
   const warm = lkSession.isWarm() && lkSession.resume();
@@ -1910,6 +1921,24 @@ app.post('/terminal/run', express.json(), (req, res) => {
 const httpServer = http.createServer(app);
 setupAudio(app, httpServer, { '/ws/logs': handleLogsWsConnection });
 setupWifi(app);
+
+// Bienvenida de primer uso (ver lib/onboarding.js). checkServices: qué tiene
+// que andar para dar el onboarding por terminado.
+onboarding.setup(app, {
+  checkServices: async () => {
+    if (!DEVICE_CONFIGURED) return { ok: false, detail: 'not_provisioned' };
+    const url = ragAuth.getStatus().ragApiUrl || process.env.RAG_API_URL || 'http://localhost:4000';
+    try {
+      const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) });
+      if (!r.ok) return { ok: false, detail: 'api_down' };
+    } catch { return { ok: false, detail: 'api_down' }; }
+    try { await ragAuth.ensureAuth(); } catch { return { ok: false, detail: 'auth_failed' }; }
+    leds.setServerHealth(true);
+    deviceHeartbeat.nudge();
+    setTimeout(() => localGreeting.refresh(), 1000);
+    return { ok: true };
+  },
+});
 setupLocalDebug(app, {
   getWifiStatus: getWifiStatusAsync,
   lkSession,
@@ -2084,10 +2113,13 @@ httpServer.listen(PORT, async () => {
   // Si estamos en Linux y no hay WiFi configurado → activar AP (LEDs vuelven
   // a respiración normal si el AP quedó activo; rojo fijo solo si ni el AP
   // pudo levantarse)
+  const onboardingBoot = onboarding.boot().catch(e => console.warn('[onboarding] boot:', e.message));
   if (process.platform === 'linux') {
     autoStartAP().then(async () => {
       const st = await getWifiStatusAsync();
       if (!st.connectedSSID) leds.setNetworkHealth(st.apActive ? 'ap' : 'disconnected');
+      await onboardingBoot;
+      onboarding.afterNetwork(st);
     });
     // Monitor continuo — a diferencia del chequeo de arriba (una sola vez al
     // boot), esto detecta caídas de señal/conexión que pasan después.

@@ -40,6 +40,7 @@
       { href: '/terminal',    label: 'Terminal Pi', icon: 'term',    id: 'nav-terminal', desc: 'Correr comandos en la Pi' },
       { href: '/local',       label: 'Local',       icon: 'local',   desc: 'Estado del dispositivo' },
       { href: '/instalacion', label: 'Instalación', icon: 'install', desc: 'Puesta en marcha' },
+      { href: '/onboarding/dev', label: 'Bienvenida', icon: 'local', desc: 'Probar el primer encendido' },
     ] },
     { group: 'Externo', items: [
       { href: '#', label: 'Admin ↗', icon: 'admin', id: 'nav-admin', desc: 'Panel de administración' },

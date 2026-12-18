@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>Brumexa</title>
+<link rel="stylesheet" href="/onboarding.css">
+</head>
+<body>
+<div class="bg"></div>
+
+<main class="app">
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="orb-wrap"><div id="orb" class="orb" data-fx="waiting"><span></span></div></div>
+
+  <!-- Bienvenida -->
+  <section class="screen" data-screen="intro">
+    <h1>¡Hola! Soy Brumexa</h1>
+    <p>Vamos a configurarme para que podamos empezar a trabajar. Solo necesito el Wi-Fi de tu casa o negocio.</p>
+    <button class="btn primary" data-go="networks">Empezar</button>
+  </section>
+
+  <!-- Elegir red -->
+  <section class="screen" data-screen="networks">
+    <h1>Conectemos tu Brumexa</h1>
+    <p>Elegí la red Wi-Fi donde querés que me conecte.</p>
+    <ul id="net-list" class="net-list"></ul>
+    <p id="net-status" class="muted center">Buscando redes…</p>
+    <div class="row">
+      <button class="btn ghost" id="btn-rescan">Actualizar redes</button>
+      <button class="btn ghost" data-go="manual">Mi red no aparece</button>
+    </div>
+  </section>
+
+  <!-- Red manual -->
+  <section class="screen" data-screen="manual">
+    <h1>¿Cómo se llama tu red?</h1>
+    <p>Escribí el nombre exacto, respetando mayúsculas.</p>
+    <input id="inp-ssid" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nombre de la red">
+    <button class="btn primary" id="btn-manual-next">Seguir</button>
+    <button class="btn link" data-go="networks">Volver a la lista</button>
+  </section>
+
+  <!-- Contraseña -->
+  <section class="screen" data-screen="password">
+    <h1 id="pw-title">Contraseña</h1>
+    <p id="pw-error" class="error-text" hidden></p>
+    <p id="pw-hint">Ingresá la contraseña de <b id="pw-ssid"></b>.</p>
+    <div class="pass-field">
+      <input id="inp-pass" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Contraseña del Wi-Fi">
+      <button class="eye" id="btn-eye" type="button" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <button class="btn primary" id="btn-connect">Conectar Brumexa</button>
+    <button class="btn link" data-go="networks">Elegir otra red</button>
+  </section>
+
+  <!-- Conectando -->
+  <section class="screen" data-screen="connecting">
+    <h1>Conectándome…</h1>
+    <p>Estoy intentando conectarme a <b class="v-ssid"></b>. Dame unos segundos.</p>
+    <p class="muted small">Es normal que tu celular se desconecte de Brumexa un momento. Escuchala: te va a avisar cómo salió.</p>
+  </section>
+
+  <!-- Se cortó la conexión con el celular -->
+  <section class="screen" data-screen="handoff">
+    <h1>Escuchá a Brumexa</h1>
+    <p>Tu celular se desconectó de Brumexa mientras ella prueba tu red. Es normal.</p>
+    <p id="handoff-wait" class="muted small">Estoy buscándola de nuevo…</p>
+    <div id="handoff-late" hidden>
+      <p>Si Brumexa te dijo <b>«¡Lo conseguimos!»</b>, ya está todo listo.</p>
+      <a class="btn primary" id="handoff-config">Abrir Brumexa</a>
+      <p class="muted small">Si te dijo que no pudo conectarse, volvé a unir tu celular a la red <b class="v-ap"></b> y abrí esta página otra vez.</p>
+    </div>
+  </section>
+
+  <!-- Éxito -->
+  <section class="screen" data-screen="success">
+    <h1>¡Lo conseguimos!</h1>
+    <p>Ya estoy conectada a <b class="v-ssid"></b>.</p>
+  </section>
+
+  <!-- Inicializando -->
+  <section class="screen" data-screen="initializing">
+    <h1>Preparando todo</h1>
+    <p>Estoy preparando todo para empezar.</p>
+    <p id="init-detail" class="muted small" hidden></p>
+  </section>
+
+  <!-- Final -->
+  <section class="screen" data-screen="done">
+    <h1>¡Bienvenido a Brumexa!</h1>
+    <p>Ahora sí, estamos listos para empezar. Cuando me necesites, decí <b>«hey Brumexa»</b>.</p>
+    <a class="btn ghost" id="done-config">Ir a la configuración</a>
+  </section>
+</main>
+
+<script src="/onboarding.js"></script>
+</body>
+</html>
