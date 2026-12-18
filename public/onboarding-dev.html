@@ -32,7 +32,7 @@
 <body>
 <main>
   <h1>Pruebas de bienvenida</h1>
-  <p class="muted">Herramientas para probar el onboarding sin SSH. La página que ve el cliente es <a href="/onboarding" target="_blank">/onboarding</a>.</p>
+  <p class="muted">Herramientas del onboarding. Nada de esta página toca el Wi-Fi.</p>
 
   <section class="card">
     <h2>Estado</h2>
@@ -41,27 +41,9 @@
   </section>
 
   <section class="card">
-    <h2>Red de configuración (AP)</h2>
-    <div class="ap">
-      <img id="ap-qr" alt="QR del AP">
-      <div class="kv">
-        <span>Red</span><b id="ap-ssid">—</b>
-        <span>Clave</span><code id="ap-pass">—</code>
-        <span>Página</span><code id="ap-url">—</code>
-        <span>Activa</span><span id="ap-active">—</span>
-      </div>
-    </div>
-    <p class="muted">Sacale foto antes de empezar una prueba: tu celular va a tener que unirse a esta red.</p>
-  </section>
-
-  <section class="card">
-    <h2>Probar de punta a punta</h2>
-    <div class="grid">
-      <button class="main" id="b-test-keep">Probar bienvenida conservando mi red</button>
-      <button id="b-restore">Volver a mi red</button>
-      <button class="warn" id="b-test-forget">Olvidar Wi-Fi y empezar de cero</button>
-    </div>
-    <p class="muted">«Conservando mi red» pausa el Wi-Fi actual (no lo borra) y arranca como recién sacada de la caja. «Volver a mi red» la reconecta sin tipear la clave (también está en la página del onboarding mientras dura la prueba). Si en la prueba elegís tu misma red, se reemplaza por la que cargues.</p>
+    <h2>Recorrido completo</h2>
+    <p class="muted">Se elige en <a href="/onboarding" target="_blank">/onboarding</a>: <b>dev</b> (simulado, no toca el Wi-Fi) o <b>prod</b> (real: pausa tu Wi-Fi, levanta la red de configuración y vuelve sola si en 10 minutos nadie la configura).</p>
+    <div class="grid"><button id="b-dev-stop">Terminar recorrido dev</button></div>
   </section>
 
   <section class="card">
@@ -96,18 +78,12 @@ async function refresh() {
   const kv = {
     'Sesión activa': s.active ? 'sí' : 'no', 'Completado': s.completed ? 'sí' : 'no', 'Modo': s.mode,
     'Red elegida': s.ssid || '—', 'Error': s.error ? `${s.error.reason}: ${s.error.message}` : '—',
-    'Detalle': s.detail || '—', 'Red en pausa (prueba)': s.test ? s.test.ssid : '—', 'Hostname': s.hostname,
+    'Detalle': s.detail || '—', 'Modo dev': s.dev ? 'sí' : 'no', 'Red en pausa (prod)': s.paused || '—', 'Hostname': s.hostname,
     'Esperas cortas (ONBOARDING_FAST)': s.fast ? 'sí' : 'no',
   };
   $('st-kv').innerHTML = Object.entries(kv).map(([k, v]) => `<span>${k}</span><span>${String(v).replace(/</g, '&lt;')}</span>`).join('');
-  $('ap-ssid').textContent = r.ap.ssid;
-  $('ap-pass').textContent = r.ap.pass;
-  $('ap-url').textContent = `http://${r.ap.ip}:${location.port || 3000}/onboarding`;
-  $('ap-active').textContent = r.ap.active ? 'sí' : 'no';
-  $('b-restore').disabled = !s.test && s.completed;
   if (!built) {
     built = true;
-    $('ap-qr').src = '/wifi/ap-qr?t=' + Date.now();
     $('sim-stage').innerHTML = r.stages.map(x => `<option>${x}</option>`).join('');
     $('sim-reason').innerHTML = r.errors.map(x => `<option>${x}</option>`).join('');
     $('voices').innerHTML = r.voices.map(v => `<div class="voice"><button data-voice="${v.key}">▶ ${v.key}</button><div class="txt">${v.text}${v.file ? '' : '<div class="missing">falta el .wav</div>'}</div></div>`).join('');
@@ -115,20 +91,7 @@ async function refresh() {
   }
 }
 
-$('b-test-keep').onclick = async () => {
-  if (!confirm('Brumexa va a pausar su Wi-Fi y levantar la red de configuración. Esta página se va a cortar si la estás viendo por ese Wi-Fi. ¿Seguimos?')) return;
-  await post('/onboarding/test/start', { keepNetwork: true });
-  msg('Prueba iniciada: uní el celular a la red de configuración y abrí /onboarding.');
-};
-$('b-test-forget').onclick = async () => {
-  if (!confirm('Brumexa va a BORRAR su Wi-Fi guardado y empezar de cero. Para volver vas a tener que cargar la clave de nuevo. ¿Seguimos?')) return;
-  await post('/onboarding/test/start', { keepNetwork: false });
-  msg('Wi-Fi olvidado: uní el celular a la red de configuración.');
-};
-$('b-restore').onclick = async () => {
-  await post('/onboarding/test/restore');
-  msg('Volviendo a la red de siempre…');
-};
+$('b-dev-stop').onclick = async () => { await post('/onboarding/dev/stop'); refresh(); };
 $('b-sim').onclick = async () => { await post('/onboarding/test/simulate', { stage: $('sim-stage').value, reason: $('sim-reason').value }); refresh(); };
 $('b-sim-off').onclick = async () => { await post('/onboarding/test/simulate', { stage: null }); refresh(); };
 

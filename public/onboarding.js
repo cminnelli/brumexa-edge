@@ -12,6 +12,8 @@ let selected = null;       // { ssid, open }
 let fails = 0;             // polls fallidos seguidos
 let lostSince = 0;
 let started = false;       // ya tocó "Empezar" (o es reconexión)
+let sawSession = false;    // esta página vio un onboarding en curso (para mostrar el final y no el selector)
+let goingProd = false;     // tocó "Onboarding real": Brumexa va a cortar el Wi-Fi
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save  = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch {} };
@@ -32,8 +34,17 @@ function render() {
 
   const banner = $('banner');
   if (s.simulated) { banner.hidden = false; banner.textContent = `Simulación: ${s.stage}`; }
-  else if (s.test) { banner.hidden = false; banner.innerHTML = 'Modo prueba <button id="btn-restore">Volver a mi red</button>'; $('btn-restore').onclick = restore; }
+  else if (s.dev && s.active) { banner.hidden = false; banner.innerHTML = 'Modo dev: recorrido simulado, no toca el Wi-Fi <button id="btn-dev-stop">Terminar</button>'; $('btn-dev-stop').onclick = devStop; }
+  else if (s.paused && s.active) { banner.hidden = false; banner.innerHTML = `Onboarding real <button id="btn-cancel">Cancelar y volver a ${esc(s.paused)}</button>`; $('btn-cancel').onclick = prodCancel; }
   else banner.hidden = true;
+  if (s.active) sawSession = true;
+
+  // Brumexa ya configurada y en su Wi-Fi: elegir modo (dev simulado / prod real).
+  if (!s.active && s.completed && !s.ap?.active && !sawSession) {
+    if (!['mode', 'prod-confirm', 'prod-go'].includes(local)) local = 'mode';
+    fill('.v-ap', s.ap?.ssid);
+    return show(local, 'waiting');
+  }
 
   // Ya configurada pero sin red (AP de recuperación): reconectar, sin bienvenida.
   const reconnecting = s.stage === 'COMPLETED' && s.ap?.active && !s.simulated;
@@ -144,9 +155,25 @@ async function connect() {
   $('btn-connect').disabled = false;
 }
 
-async function restore() {
-  if (!confirm('Brumexa va a volver a su red de siempre y este celular se va a desconectar de ella. ¿Seguimos?')) return;
-  await fetch('/onboarding/test/restore', { method: 'POST' }).catch(() => {});
+// ─── Modos ───────────────────────────────────────────────────────────────────
+async function devStart() {
+  const r = await fetch('/onboarding/dev/start', { method: 'POST' }).then(x => x.json()).catch(() => null);
+  if (r && r.ok) { local = 'intro'; started = false; poll.now(); }
+}
+async function devStop() {
+  await fetch('/onboarding/dev/stop', { method: 'POST' }).catch(() => {});
+  sawSession = false; local = 'mode';
+}
+async function prodStart() {
+  goingProd = true;
+  save({ pending: false, hostname: state?.hostname, ap: state?.ap?.ssid, port: location.port || '3000' });
+  await fetch('/onboarding/prod/start', { method: 'POST' }).catch(() => {});
+  local = 'prod-go';
+  show('prod-go', 'waiting');
+}
+async function prodCancel() {
+  if (!confirm('Brumexa va a volver a su Wi-Fi de siempre y este celular se va a desconectar de ella. ¿Seguimos?')) return;
+  await fetch('/onboarding/prod/cancel', { method: 'POST' }).catch(() => {});
 }
 
 // ─── Polling + corte del AP ──────────────────────────────────────────────────
@@ -171,12 +198,14 @@ async function poll() {
   if (got) {
     fails = 0; lostSince = 0;
     state = got.data;
+    if (goingProd && state.active && !state.dev) goingProd = false;   // ya en el AP: sigue el onboarding
     if (got.remote) { const sv = saved(); setLinks(`http://${sv.hostname}.local:${sv.port || 3000}`); }
     render();
   } else {
     fails++;
     if (!lostSince) lostSince = Date.now();
     const sv = saved();
+    if (goingProd) { show('prod-go', 'waiting'); setTimeout(poll, 1000); return; }
     if (sv.pending && fails > 1) {
       show('handoff', 'connecting');
       const late = Date.now() - lostSince > 45000;
@@ -187,6 +216,7 @@ async function poll() {
   }
   setTimeout(poll, 1000);
 }
+poll.now = () => fetchState().then(g => { if (g) { state = g.data; render(); } });
 
 function setLinks(base) {
   $('handoff-config').href = `${base}/`;
@@ -200,6 +230,10 @@ fetch('/onboarding/presence', { method: 'POST' }).catch(() => {});
 
 // ─── Eventos ─────────────────────────────────────────────────────────────────
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+$('btn-mode-dev').onclick = devStart;
+$('btn-mode-prod').onclick = () => { local = 'prod-confirm'; render(); };
+$('btn-prod-go').onclick = prodStart;
+$('btn-prod-back').onclick = () => { local = 'mode'; render(); };
 $('btn-rescan').onclick = scan;
 $('btn-connect').onclick = connect;
 $('inp-pass').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });

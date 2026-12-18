@@ -15,6 +15,33 @@
 
   <div class="orb-wrap"><div id="orb" class="orb" data-fx="waiting"><span></span></div></div>
 
+  <!-- Elegir modo (Brumexa ya configurada) -->
+  <section class="screen" data-screen="mode">
+    <h1>Bienvenida de Brumexa</h1>
+    <p>¿Cómo querés recorrerla?</p>
+    <button class="btn primary" id="btn-mode-dev">Recorrido simulado (dev)</button>
+    <p class="muted small">Voz, luces y pantallas reales. No toca el Wi-Fi: Brumexa sigue conectada.</p>
+    <button class="btn ghost" id="btn-mode-prod">Onboarding real (prod)</button>
+    <p class="muted small">Como recién sacada de la caja: deja tu Wi-Fi en pausa y crea su red de configuración.</p>
+  </section>
+
+  <!-- Confirmar modo real -->
+  <section class="screen" data-screen="prod-confirm">
+    <h1>Onboarding real</h1>
+    <p>Brumexa va a dejar tu Wi-Fi en pausa y crear la red <b class="v-ap"></b>.</p>
+    <p class="muted small">Conectá tu celular a esa red y abrí <b>http://10.42.0.1:3000/onboarding</b>. Si en 10 minutos nadie la configura, vuelve sola a tu Wi-Fi. También podés cancelar desde la página en cualquier momento.</p>
+    <button class="btn primary" id="btn-prod-go">Empezar onboarding real</button>
+    <button class="btn link" id="btn-prod-back">Volver</button>
+  </section>
+
+  <!-- Brumexa cambió a su red de configuración -->
+  <section class="screen" data-screen="prod-go">
+    <h1>Conectate a Brumexa</h1>
+    <p>Uní tu celular a la red <b class="v-ap"></b> y abrí:</p>
+    <p><b>http://10.42.0.1:3000/onboarding</b></p>
+    <p class="muted small">Si en 10 minutos nadie la configura, Brumexa vuelve sola a tu Wi-Fi.</p>
+  </section>
+
   <!-- Bienvenida -->
   <section class="screen" data-screen="intro">
     <h1>¡Hola! Soy Brumexa</h1>
