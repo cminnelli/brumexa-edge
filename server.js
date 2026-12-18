@@ -109,7 +109,6 @@ const { startRecording, stopRecording, getStatus,
         deleteRecording, boostCaptureGain } = require('./lib/recorder');
 const { captiveMiddleware } = require('./lib/wifi');
 const onboarding = require('./lib/onboarding');
-const voicePrompts = require('./lib/voice-prompts');
 const { setupWifi, autoStartAP, startHealthMonitor, getStatus: getWifiStatus, getStatusAsync: getWifiStatusAsync, setApSsid, setApPass, DEFAULT_AP_PASS, reconnectNow: reconnectWifiNow, getNetworkHealth: getWifiNetworkHealth } = require('./lib/wifi');
 const { setupLocalDebug, getSystemInfo }                = require('./lib/local-debug');
 const { setupSystemFixes }                              = require('./lib/system-fixes');
@@ -1407,6 +1406,7 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
 let _connErrorSaid = false;
 function _connectionWorks() { _connErrorSaid = false; }
 function _sayConnectionError() {
+  if (onboarding.isActive()) return;   // durante el onboarding habla solo el onboarding
   if (_connErrorSaid) { console.log('[greeting] sin conexión: la frase ya se dijo en este corte, solo luces rojas'); return; }
   const phrase = localGreeting.get('error');
   if (!phrase) return;
@@ -1513,10 +1513,11 @@ function _wakeOffline(reason) {
 }
 
 function _onWake({ forceOffline } = {}) {
+  // Onboarding en curso (real o dev): "hey Brumexa" lo atiende el onboarding
+  // (arranca la bienvenida o recuerda qué hacer). Nunca abre una charla: no
+  // hay red, y reintentar el Wi-Fi bajaría el AP del celular.
+  if (onboarding.onWake()) return;
   if (lkSession.isActive() || questionCapture.isActive()) return;
-  // Bienvenida en curso: no hay red todavía y reintentar el Wi-Fi bajaría el
-  // AP al que está conectado el celular. Le recuerda qué hacer.
-  if (onboarding.isFirstRun()) { voicePrompts.play('configuracion'); return; }
   const offline = forceOffline || _offlineReason();
   // Ventana caliente: la sala y el agente siguen de la charla anterior.
   const warm = lkSession.isWarm() && lkSession.resume();

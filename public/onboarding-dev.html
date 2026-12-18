@@ -43,7 +43,7 @@
   <section class="card">
     <h2>Recorrido completo</h2>
     <p class="muted">Se elige en <a href="/onboarding" target="_blank">/onboarding</a>: <b>dev</b> (simulado, no toca el Wi-Fi) o <b>prod</b> (real: pausa tu Wi-Fi, levanta la red de configuración y vuelve sola si en 10 minutos nadie la configura).</p>
-    <div class="grid"><button id="b-dev-stop">Terminar recorrido dev</button></div>
+    <div class="grid"><button id="b-wake">Simular «hey Brumexa»</button><button id="b-dev-stop">Terminar recorrido dev</button></div>
   </section>
 
   <section class="card">
@@ -91,6 +91,7 @@ async function refresh() {
   }
 }
 
+$('b-wake').onclick = async () => { await post('/diag/wake'); refresh(); };
 $('b-dev-stop').onclick = async () => { await post('/onboarding/dev/stop'); refresh(); };
 $('b-sim').onclick = async () => { await post('/onboarding/test/simulate', { stage: $('sim-stage').value, reason: $('sim-reason').value }); refresh(); };
 $('b-sim-off').onclick = async () => { await post('/onboarding/test/simulate', { stage: null }); refresh(); };
