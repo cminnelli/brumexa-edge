@@ -757,6 +757,14 @@
         <button class="btn-ghost" id="btn-restart" style="width:auto; padding:9px 20px">Reiniciar Brumexa</button>
         <p class="field-hint">La apaga y la vuelve a prender. No borra nada.</p>
       </div>
+
+      <div class="divider"></div>
+
+      <div class="field" style="margin-bottom:0">
+        <button class="btn-ghost" id="btn-factory" style="width:auto; padding:9px 20px; color:#ef4444; border-color:#ef444466">Volver a fábrica</button>
+        <p class="field-hint">Borra las redes Wi-Fi guardadas y arranca la bienvenida de cero, como recién sacada de la caja: se vuelve a configurar con el QR desde el celular. No la desvincula de tu negocio.</p>
+        <div id="factory-result"></div>
+      </div>
     </div>
   </div>
 
@@ -1802,6 +1810,24 @@
     }
   }
   document.getElementById('btn-restart').addEventListener('click', runRestart);
+
+  // Volver a fábrica (lib/onboarding.js): borra redes Wi-Fi + estado de la
+  // bienvenida y reinicia. Se pierde la conexión con esta página.
+  document.getElementById('btn-factory').addEventListener('click', async () => {
+    const out = document.getElementById('factory-result');
+    if (!confirm('Se borran TODAS las redes Wi-Fi guardadas y Brumexa arranca como nueva.\n\nVas a tener que configurarla de nuevo escaneando su QR con el celular. ¿Seguro?')) return;
+    const btn = document.getElementById('btn-factory');
+    btn.disabled = true;
+    let data;
+    try { data = await fetch('/onboarding/factory-reset', { method: 'POST' }).then(r => r.json()); }
+    catch (e) { data = { ok: false, error: e.message }; }
+    if (data.ok) {
+      out.innerHTML = `<div class="flow-note ok">✔ Volviendo a fábrica. En unos 30 segundos aparece su red <b>${esc(data.ap || '')}</b>: escaneá el QR con el celular para configurarla.</div>`;
+    } else {
+      out.innerHTML = `<div class="flow-note bad">✘ ${esc(data.error || 'No se pudo')}</div>`;
+      btn.disabled = false;
+    }
+  });
 
   async function stashAndRetry() {
     const btn    = document.getElementById('btn-stash-retry');
