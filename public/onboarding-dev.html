@@ -47,6 +47,12 @@
   </section>
 
   <section class="card">
+    <h2>Volver a fábrica</h2>
+    <p class="muted">Para probar como recién sacada de la caja: borra <b>todas</b> las redes Wi-Fi guardadas y el estado de la bienvenida, y reinicia. Arranca sola en modo bienvenida con su red de configuración. <b>No vuelve sola a tu Wi-Fi</b>: se configura desde el celular, como un cliente.</p>
+    <div class="grid"><button class="warn" id="b-factory">Volver a fábrica</button></div>
+  </section>
+
+  <section class="card">
     <h2>Simular una etapa (solo pantalla, luces y voz)</h2>
     <div class="grid">
       <select id="sim-stage"></select>
@@ -92,6 +98,11 @@ async function refresh() {
   }
 }
 
+$('b-factory').onclick = async () => {
+  if (!confirm('Se borran TODAS las redes Wi-Fi guardadas y la Brumexa arranca como nueva. Vas a tener que configurarla desde el celular con el QR. ¿Seguro?')) return;
+  const r = await post('/onboarding/test/factory-reset');
+  msg(r.ok ? 'Listo: se está reiniciando como unidad nueva. Buscá su red en el celular en ~30 s.' : (r.error || 'No se pudo'));
+};
 $('b-wake').onclick = async () => { await post('/diag/wake'); refresh(); };
 $('b-dev-stop').onclick = async () => { await post('/onboarding/dev/stop'); refresh(); };
 $('b-sim').onclick = async () => { await post('/onboarding/test/simulate', { stage: $('sim-stage').value, reason: $('sim-reason').value }); refresh(); };
