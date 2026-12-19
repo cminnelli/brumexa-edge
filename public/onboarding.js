@@ -69,6 +69,8 @@ function render() {
     case 'COMPLETED':
     default:
       save({ pending: false });
+      $('done-ready').hidden = !!s.missingData;
+      $('done-missing').hidden = !s.missingData;
       return show('done', 'done');
   }
 }

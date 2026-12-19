@@ -145,6 +145,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
+const businessData                                       = require('./lib/business-data');
 const agentLevel                                         = require('./lib/agent-level');
 const questionCapture                                    = require('./lib/question-capture');
 const serverHealth                                       = require('./lib/server-health');
@@ -1937,7 +1938,8 @@ onboarding.setup(app, {
     leds.setServerHealth(true);
     deviceHeartbeat.nudge();
     setTimeout(() => localGreeting.refresh(), 1000);
-    return { ok: true };
+    // ¿El negocio ya cargó sus datos? (false → el onboarding avisa que faltan)
+    return { ok: true, businessData: await businessData.check() };
   },
 });
 setupLocalDebug(app, {
