@@ -31,7 +31,7 @@ function render() {
   const s = state;
   fill('.v-ssid', s.ssid || selected?.ssid);
   fill('.v-ap', s.ap?.ssid || saved().ap);
-  if (s.ap?.url) fill('.v-url', s.ap.url.replace(/^http:\/\//, '').replace(/\/onboarding$/, s.ap.portal ? '' : '/onboarding'));
+  if (s.ap?.address) fill('.v-url', s.ap.address);
 
   const banner = $('banner');
   if (s.simulated) { banner.hidden = false; banner.textContent = `Simulación: ${s.stage}`; }

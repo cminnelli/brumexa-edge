@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/setup-captive.sh — portal cautivo de la red de configuración.
 #
-# Con esto, al unirse con el QR a la red de Brumexa, el celular abre SOLO
+# Con esto, al unirse con el QR a la red de Brumexa, el celular abre SOLA
 # la página del onboarding (como el Wi-Fi de un hotel). Un solo QR.
 #
 #   1. DNS: con la red de configuración arriba, CUALQUIER nombre resuelve a
@@ -63,5 +63,12 @@ systemctl daemon-reload
 systemctl enable brumexa-captive >/dev/null 2>&1
 systemctl restart brumexa-captive
 echo "✔ Puerto 80 → ${PORT}"
+
+# 3. avahi-publish: para anunciar "brumexa.local" en la red de configuración (iPhone)
+if ! command -v avahi-publish >/dev/null 2>&1; then
+  apt-get install -y avahi-utils >/dev/null 2>&1 && echo "✔ avahi-utils (brumexa.local)" || echo "⚠ No pude instalar avahi-utils: en iPhone usá 10.42.0.1"
+else
+  echo "✔ avahi-utils (brumexa.local)"
+fi
 
 echo "Listo. Se usa la próxima vez que se levante la red de configuración."
