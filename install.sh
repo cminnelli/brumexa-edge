@@ -314,6 +314,15 @@ else
 fi
 rm -f "$SUDOERS_TMP"
 
+# ─── 12b. Portal cautivo: con el QR, la página del onboarding se abre sola ────
+echo ""
+info "Configurando el portal cautivo de la red de configuración..."
+if sudo bash "$(pwd)/scripts/setup-captive.sh" "${PORT:-3000}"; then
+  ok "Portal cautivo listo"
+else
+  echo -e "${RED}✘ No se pudo configurar el portal cautivo — la página sigue andando en http://10.42.0.1:3000/onboarding${NC}"
+fi
+
 # ─── 13. Arranque automático con PM2 ─────────────────────────────────────────
 echo ""
 if systemctl is-enabled --quiet "pm2-${CURRENT_USER}" 2>/dev/null; then

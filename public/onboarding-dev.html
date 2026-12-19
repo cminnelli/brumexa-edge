@@ -80,6 +80,7 @@ async function refresh() {
     'Red elegida': s.ssid || '—', 'Error': s.error ? `${s.error.reason}: ${s.error.message}` : '—',
     'Detalle': s.detail || '—', 'Modo dev': s.dev ? 'sí' : 'no', 'Red en pausa (prod)': s.paused || '—', 'Hostname': s.hostname,
     'Esperas cortas (ONBOARDING_FAST)': s.fast ? 'sí' : 'no',
+    'Portal cautivo (se abre sola)': s.ap?.portal ? 'instalado' : 'falta: sudo bash scripts/setup-captive.sh',
   };
   $('st-kv').innerHTML = Object.entries(kv).map(([k, v]) => `<span>${k}</span><span>${String(v).replace(/</g, '&lt;')}</span>`).join('');
   if (!built) {
