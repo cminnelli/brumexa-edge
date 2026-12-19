@@ -146,6 +146,7 @@ const ragAuth                                          = require('./lib/rag-auth
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
 const businessData                                       = require('./lib/business-data');
+const voicePrompts                                       = require('./lib/voice-prompts');
 const agentLevel                                         = require('./lib/agent-level');
 const questionCapture                                    = require('./lib/question-capture');
 const serverHealth                                       = require('./lib/server-health');
@@ -1514,6 +1515,9 @@ function _wakeOffline(reason) {
 }
 
 function _onWake({ forceOffline } = {}) {
+  // Las frases del onboarding dicen "hey Brumexa": si el mic la oyó a ella
+  // misma (pasó el 2026-12-19: "listo" abrió una charla sola), se ignora.
+  if (!forceOffline && voicePrompts.heardItself()) { console.log('[wake] "hey Brumexa" de su propia voz (frase del onboarding) → ignorado'); return; }
   // Onboarding en curso (real o dev): "hey Brumexa" lo atiende el onboarding
   // (arranca la bienvenida o recuerda qué hacer). Nunca abre una charla: no
   // hay red, y reintentar el Wi-Fi bajaría el AP del celular.
