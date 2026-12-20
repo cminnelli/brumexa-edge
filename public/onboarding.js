@@ -72,6 +72,7 @@ function render() {
       save({ pending: false });
       $('done-ready').hidden = !!s.missingData;
       $('done-missing').hidden = !s.missingData;
+      $('done-example').hidden = !!s.missingData;
       return show('done', 'done');
   }
 }
