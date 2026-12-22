@@ -119,6 +119,12 @@ b  { color: var(--text); font-weight: 600; }
 .radar i:nth-child(3) { width: 28px; height: 28px; bottom: -10px; animation-delay: .4s; }
 @keyframes radar { 0%, 100% { opacity: .15; } 35% { opacity: 1; } }
 .scanning[hidden] { display: none; }
+/* "Intentando conectarme…": tres puntos que laten en secuencia */
+.loader { display: flex; gap: 10px; justify-content: center; margin: 4px 0 18px; }
+.loader i { width: 12px; height: 12px; border-radius: 50%; background: var(--cyan); opacity: .2; animation: loader 1.2s ease-in-out infinite; }
+.loader i:nth-child(2) { animation-delay: .2s; }
+.loader i:nth-child(3) { animation-delay: .4s; }
+@keyframes loader { 0%, 100% { opacity: .2; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
 .net-list li { animation: enter .35s ease both; }
 
 /* ── Aviso arriba (simulación / modo prueba) ── */

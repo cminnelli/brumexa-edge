@@ -160,13 +160,16 @@ async function connect() {
   if (!selected.open && password.length < 8) { showError({ message: 'La contraseña de un Wi-Fi tiene al menos 8 caracteres.' }); return; }
   $('btn-connect').disabled = true;
   save({ pending: true, hostname: state?.hostname, ap: state?.ap?.ssid, port: location.port || '3000', ssid: selected.ssid });
+  // "Intentando conectarme…" YA: la Pi baja su red enseguida y la respuesta
+  // muchas veces no llega (antes la pantalla no cambiaba nunca).
+  const before = state;
+  state = { ...state, stage: 'CONNECTING', ssid: selected.ssid, error: null }; render();
   try {
     const r = await fetch('/wifi/connect', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ssid: selected.ssid, password }),
     }).then(x => x.json());
-    if (!r.ok) showError({ message: r.error || 'No pude empezar a conectarme.' });
-    else { state = { ...state, stage: 'CONNECTING', ssid: selected.ssid, error: null }; render(); }
+    if (!r.ok) { state = before; render(); showError({ message: r.error || 'No pude empezar a conectarme.' }); }
   } catch {
     // La Pi pudo bajar el AP antes de responder: el polling sigue.
   }
