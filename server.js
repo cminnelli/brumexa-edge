@@ -2025,6 +2025,7 @@ require('./lib/device-commands').configure({
       encendidaHaceMin: Math.round(require('os').uptime() / 60),
       volumen: Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
       luces: Math.round(leds.getIntensity() * 100),
+      version: String(require('./lib/device-health').version() || '').slice(0, 7),
     };
   },
 });
