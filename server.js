@@ -444,7 +444,7 @@ app.post('/setup/custom-colors', express.json(), (req, res) => {
   let content = '';
   try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
   content = setEnvLine(content, 'BRUMEXA_COLOR', 'custom');
-  content = setEnvLine(content, 'LED_CUSTOM_COLORS', JSON.stringify(leds.getCustomColors()));
+  content = setEnvLine(content, 'LED_CUSTOM_COLORS', `'${JSON.stringify(leds.getCustomColors())}'`); // entre comillas: sin ellas dotenv corta en el '#' del color
   try {
     require('fs').writeFileSync(envFile, content, 'utf8');
     res.json({ ok: true });
