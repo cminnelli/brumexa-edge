@@ -215,6 +215,8 @@ const OLD_PAGES = {
   '/endpoints':   '/#/sistema/laboratorio/avanzado',
 };
 for (const [from, to] of Object.entries(OLD_PAGES)) app.get(from, (_req, res) => res.redirect(302, to));
+// Las páginas traen su ícono en línea; esto solo evita el 404 de los navegadores que lo piden igual.
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
 
 // GET /diag/endpoints — todas las rutas HTTP del server, leídas en vivo del
 // router de Express (ver lib/route-list.js). Se listan en Laboratorio › Avanzado.

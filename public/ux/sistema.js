@@ -16,6 +16,8 @@ UX.view('sistema', {
 });
 
 function bars(n) { return '<span></span>'.repeat(n); }
+const CHK = ['Wi‑Fi', 'Servidor', 'Micrófono', 'Detector de voz', 'Luces'];
+const chkRow = (k, c, t) => `<div class="row" style="min-height:52px"><span style="font-size:15px">${UX.esc(k)}</span><span class="val"><span class="dot ${c}"></span>${UX.esc(t)}</span></div>`;
 const testRow = (id, title, sub, cta) => `<div class="row"><span class="stack"><span>${title}</span><span>${sub}</span></span><button type="button" class="btn sm" id="${id}" data-cta="${cta}">${cta}</button></div>`;
 
 function main(el) {
@@ -23,7 +25,7 @@ function main(el) {
   const NB = 48;
   el.innerHTML = `
     ${head('Sistema')}
-    ${grp('Cómo está', '<div class="card" id="chk"></div>')}
+    ${grp('Cómo está', `<div class="card" id="chk">${CHK.map((k) => chkRow(k, '', '…')).join('')}</div>`)}
     ${grp('Probar', card(`
       ${testRow('t-spk', 'Parlante', 'Suena un tono corto', 'Probar')}
       ${testRow('t-rec', 'Micrófono', 'Graba 5 segundos y los reproduce', 'Grabar')}
@@ -45,7 +47,7 @@ function main(el) {
         </div>
       </section>`)}
     ${grp('Más', card(`
-      ${linkRow('#/sistema/equipo', 'Estado del equipo', 'Temperatura, memoria, disco, versión, arreglos')}
+      ${linkRow('#/sistema/equipo', 'Estado del equipo', 'Wi‑Fi, temperatura, memoria, disco, arreglos')}
       ${linkRow('#/sistema/laboratorio', 'Laboratorio', 'Registros, terminal, procesos, grabaciones, actualizar a mano')}
       ${linkRow('#/sistema/riesgo', 'Zona de riesgo', 'Reiniciar, volver a la bienvenida', '', 'danger')}
     `))}`;
@@ -54,16 +56,17 @@ function main(el) {
 
   // ── Silero en vivo (mismo dato que usa la Pi para decidir) ──
   const silEls = [...$('#p-sil').querySelectorAll('span')], sil = Array(NB).fill(0);
-  let thr = 0.5, thrBuilt = false;
+  let thr = 0.5, thrMarked = false;
+  const THR = [['0.35', '0.35'], ['0.5', '0.50'], ['0.65', '0.65']];
+  $('#p-thr-w').innerHTML = seg('p-thr', THR, '', 'Umbral de Silero');
+  wireSeg(el, 'p-thr', (k) => { thrMarked = true; save({ vadThreshold: k }).then(() => toast(`Umbral ${(+k).toFixed(2)}`)).catch((e) => toast(e.message, true)); });
   every(250, async () => {
     const m = await get('/diag/mic-level');
     thr = Number(m.vadThreshold) || 0.5;
-    if (!thrBuilt) {
-      thrBuilt = true;
-      const opts = [['0.35', '0.35'], ['0.5', '0.50'], ['0.65', '0.65']];
-      const cur = opts.find((o) => Math.abs(+o[0] - thr) < 0.01)?.[0] || '';
-      $('#p-thr-w').innerHTML = seg('p-thr', opts, cur, 'Umbral de Silero');
-      wireSeg(el, 'p-thr', (k) => save({ vadThreshold: k }).then(() => toast(`Umbral ${(+k).toFixed(2)}`)).catch((e) => toast(e.message, true)));
+    if (!thrMarked) {
+      thrMarked = true;
+      const cur = THR.find((o) => Math.abs(+o[0] - thr) < 0.01)?.[0];
+      $('#p-thr').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === cur)));
     }
     const fresh = Date.now() - (m.updatedAt || 0) < 3000;
     const score = m.vadReady && fresh ? Number(m.vadScore) || 0 : 0;
@@ -136,18 +139,18 @@ function main(el) {
       ['Detector de voz', m?.vadReady ? ['ok', 'Listo'] : ['warn', 'Cargando']],
       ['Luces', l?.configured ? ['ok', 'Bien'] : ['bad', l?.lastError ? 'Con error' : 'No configuradas']],
     ];
-    $('#chk').innerHTML = rows.map(([k, [c, t]]) => `<div class="row" style="min-height:52px"><span style="font-size:15px">${esc(k)}</span><span class="val"><span class="dot ${c}"></span>${esc(t)}</span></div>`).join('');
+    $('#chk').innerHTML = rows.map(([k, [c, t]]) => chkRow(k, c, t)).join('');
   });
 }
 
 function equipo(el) {
   const { esc, get, post, toast, grp, card, every, head } = UX;
   el.innerHTML = `
-    ${head('Estado del equipo', 'Cómo está la Raspberry por dentro.', ['sistema', 'Sistema'])}
+    ${head('Estado del equipo', 'La conexión y cómo está la Raspberry por dentro.', ['sistema', 'Sistema'])}
     <section class="tiles" id="q-tiles"><div class="tile"><div class="l">Cargando…</div></div></section>
     <section class="cols">
-      ${grp('Software', '<div class="card" id="q-sw"></div>')}
-      ${grp('Conexión', '<div class="card" id="q-net"></div>')}
+      ${grp('Conexión', '<div class="card" id="q-net"><div class="row"><span class="mut">…</span></div></div>')}
+      ${grp('Software', '<div class="card" id="q-sw"><div class="row"><span class="mut">…</span></div></div>')}
     </section>
     ${grp('Arreglos de instalación', '<div class="card" id="q-fix"><div class="row"><span class="mut">Consultando…</span></div></div>')}
     <p class="note">Cada arreglo se puede volver a aplicar sin riesgo. Algunos reinician Brumexa.</p>`;
@@ -159,12 +162,12 @@ function equipo(el) {
     const memUsed = sys.totalMemMB ? sys.totalMemMB - sys.freeMemMB : null;
     const pct = (a, b) => (a != null && b ? `${Math.round((a / b) * 100)}%` : '0%');
     const T = [
+      ['Señal Wi‑Fi', w.signal != null ? `${w.signal}%` : '—', w.connectedSSID || (w.apActive ? 'Red de emergencia' : 'Sin red'), `${w.signal || 0}%`],
       ['Temperatura', sys.cpuTempC != null ? `${sys.cpuTempC.toFixed(0)} °C` : '—', sys.cpuTempC == null ? '' : sys.cpuTempC > 75 ? 'Caliente' : 'Normal', sys.cpuTempC != null ? `${Math.min(100, sys.cpuTempC)}%` : '0%'],
       ['Procesador', sys.cpuUsagePct != null ? `${sys.cpuUsagePct} %` : '—', sys.loadavg ? `Carga ${sys.loadavg[0].toFixed(2)}` : '', `${sys.cpuUsagePct || 0}%`],
       ['Memoria', memUsed != null ? `${memUsed} MB` : '—', sys.totalMemMB ? `de ${sys.totalMemMB} MB` : '', pct(memUsed, sys.totalMemMB)],
       ['Disco', disk ? `${(disk.usedMB / 1024).toFixed(1)} GB` : '—', disk ? `de ${(disk.totalMB / 1024).toFixed(1)} GB` : '', disk ? `${disk.usePct}%` : '0%'],
       ['Encendida', UX.dur(sys.uptimeSec), sys.throttled?.flags?.length ? `Avisos: ${sys.throttled.flags.join(', ')}` : 'Sin cortes de energía', '100%'],
-      ['Señal Wi‑Fi', w.signal != null ? `${w.signal}%` : '—', w.connectedSSID || (w.apActive ? 'Red de emergencia' : 'Sin red'), `${w.signal || 0}%`],
     ];
     $('#q-tiles').innerHTML = T.map(([l, v, sub, p]) => `<div class="tile"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="meter"><i style="width:${p}"></i></div><div class="s">${esc(sub)}</div></div>`).join('');
     $('#q-sw').innerHTML = rows([
@@ -172,6 +175,7 @@ function equipo(el) {
       ['Plataforma', `${sys.platform || ''} ${sys.arch || ''}`.trim()], ['Núcleos', sys.cpuCores],
     ]);
     $('#q-net').innerHTML = rows([
+      ['Wi‑Fi', w.connectedSSID || (w.apActive ? 'Red de emergencia' : 'Sin red')],
       ['IP', w.ipAddress || (w.apActive ? w.apIp : null)],
       ['Servidor de la API', s.ragApi ? (s.ragApi.reachable ? 'Responde' : `No responde${s.ragApi.error ? ` (${s.ragApi.error})` : ''}`) : '—'],
       ['Autenticación', s.ragAuth ? (s.ragAuth.authenticated ? `Bien${s.ragAuth.businessId ? ` · ${s.ragAuth.businessId}` : ''}` : String(s.ragAuth.lastError?.message || s.ragAuth.lastError || 'Pendiente')) : '—'],

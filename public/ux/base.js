@@ -35,7 +35,7 @@
 
   function every(ms, fn) {
     let busy = false;
-    const run = async () => { if (busy || document.hidden) return; busy = true; try { await fn(); } catch { /* se reintenta en la próxima vuelta */ } busy = false; };
+    const run = async () => { if (busy || document.hidden) return; busy = true; try { await fn(); } catch (e) { console.warn("[ux] every:", e); } busy = false; };
     run();
     const id = setInterval(run, ms);
     cleanups.push(() => clearInterval(id));
