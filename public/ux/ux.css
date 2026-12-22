@@ -3,7 +3,7 @@
   --bg: #F5F5F7; --card: #FFFFFF; --line: #E8E8ED; --ink: #1D1D1F; --mut: #6E6E73;
   --chip: #E8E8ED; --sel: #FFFFFF; --idle: #D2D2D7; --knob: #FFFFFF;
   --ok: #30B15C; --warn: #C27C0E; --red: #D70015; --accent: #8B7CF0; --accent2: #C9C1F8;
-  --stage: linear-gradient(180deg, #F5F5F7, #E9E9EE);
+  --stage: #F5F5F7;
   --orb-bg: radial-gradient(circle at 40% 35%, #ffffff 0%, #EEEAFE 40%, rgba(205,196,250,.35) 62%, rgba(245,245,247,0) 72%);
   --sel-shadow: 0 1px 3px rgba(0,0,0,.12);
   /* Alias para update-overlay.js */
@@ -165,7 +165,6 @@ select.inp { padding-right: 8px; }
 /* ── Luz ── */
 .stage { margin: 16px 18px 0; border-radius: 16px; background: var(--stage); display: flex; justify-content: center; padding: 36px 16px 44px; }
 .device { position: relative; width: min(400px, 100%); }
-.device .glow { position: absolute; left: 8%; right: 8%; bottom: -26px; height: 34px; border-radius: 50%; filter: blur(20px); opacity: .5; transition: background .4s; }
 .device .shell { position: relative; border-radius: 30px; padding: 28px 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 12px 30px rgba(0,0,0,.16); transition: background .3s; }
 .device .strip { display: flex; justify-content: space-between; gap: 4px; padding: 11px 14px; border-radius: 999px; background: rgba(0,0,0,.38); }
 .device .strip span { width: 14px; height: 14px; border-radius: 7px; background: #222; }

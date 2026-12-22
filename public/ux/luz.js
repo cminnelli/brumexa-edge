@@ -92,24 +92,22 @@ UX.view('luz', {
       }
       return idle();
     }
-    let ledEls = [], glowEl = null, lastPaint = 0;
+    let ledEls = [], lastPaint = 0;
     function frame(now) {
       if (now - lastPaint < 32 || document.hidden) return; lastPaint = now;
       const t = now - A.stateT0;
       const k = A.prev ? Math.min(1, t / A.blendMs) : 1;
       const kk = k * k * k * (k * (k * 6 - 15) + 10);
       if (k >= 1) A.prev = null;
-      let maxV = 0, sum = { r: 0, g: 0, b: 0 };
+      let maxV = 0;
       ledEls.forEach((e, i) => {
         let p = pixel(A.state, t, i);
         if (A.prev) { const a = pixel(A.prev.state, now - A.prev.t0, i); p = { r: Math.round(a.r + (p.r - a.r) * kk), g: Math.round(a.g + (p.g - a.g) * kk), b: Math.round(a.b + (p.b - a.b) * kk) }; }
         const v = Math.max(p.r, p.g, p.b) / 255; maxV = Math.max(maxV, v);
-        sum.r += p.r; sum.g += p.g; sum.b += p.b;
         e.style.background = css(p);
         e.style.boxShadow = `0 0 ${4 + 18 * v}px ${1 + 4 * v}px rgba(${p.r},${p.g},${p.b},${0.25 + 0.55 * v})`;
       });
       A.lastV = maxV;
-      if (glowEl) { const m = Math.max(sum.r, sum.g, sum.b, 1); glowEl.style.background = `rgb(${Math.round(sum.r / m * 255)},${Math.round(sum.g / m * 255)},${Math.round(sum.b / m * 255)})`; glowEl.style.opacity = (0.2 + 0.6 * maxV).toFixed(2); }
     }
 
     function setState(key, { device = true } = {}) {
@@ -206,7 +204,7 @@ UX.view('luz', {
           </div>
           <button type="button" class="btn" id="l-play">${PLAY}Ver todos</button>
         </div>
-        <div class="stage" aria-hidden="true"><div class="device"><div class="glow" id="l-glow"></div><div class="shell" id="l-shell"><div class="strip" id="l-strip">${'<span></span>'.repeat(8)}</div></div></div></div>
+        <div class="stage" aria-hidden="true"><div class="device"><div class="shell" id="l-shell"><div class="strip" id="l-strip">${'<span></span>'.repeat(8)}</div></div></div></div>
         <p class="mut" id="l-cap" style="margin:10px 18px 0;text-align:center;font-size:13px"></p>
         <div style="padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px">
           <span class="mut" style="font-size:13px">Tocá un momento para verlo</span>
@@ -223,7 +221,7 @@ UX.view('luz', {
       ${grp('Avisos fijos', `<div class="fixed-chips"><span><i style="background:#e8193a"></i>Sin Wi‑Fi</span><span><i style="background:#e8702a"></i>Wi‑Fi débil</span><span><i style="background:#c41a80"></i>Sin servidor (va y viene)</span></div><div class="note">Valen para todos los estilos y no se cambian.</div>`)}`;
 
     ledEls = [...el.querySelectorAll('#l-strip span')];
-    glowEl = el.querySelector('#l-glow');
+    
     const loop = (ts) => { frame(ts); A.raf = requestAnimationFrame(loop); };
     A.raf = requestAnimationFrame(loop);
     UX.onLeave(() => {
