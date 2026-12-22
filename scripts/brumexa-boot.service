@@ -9,7 +9,12 @@ Before=sysinit.target
 
 [Service]
 Type=simple
-User=brumelab
+# Root a propósito: tan temprano el SPI todavía no tiene el permiso del grupo
+# "spi" (lo pone udev más tarde) y como usuario se perdían ~4.6 s esperando.
+# Además carga el driver del SPI sin esperar a udev. El programa solo maneja
+# la tira y sale apenas server.js escucha.
+User=root
+ExecStartPre=-/sbin/modprobe -a spi_bcm2835 spidev
 WorkingDirectory=/home/brumelab/proyectos/brumexa-edge
 # ($$ = un $ literal para systemd.)
 # Binario en C (arranca en milisegundos). Si todavía no se compiló, cae al

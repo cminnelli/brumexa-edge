@@ -30,7 +30,6 @@ echo "✔ Primera luz compilada (scripts/boot-led)"
 
 # 2. Servicio de arranque temprano (ruta y usuario reales)
 sed -e "s|/home/brumelab/proyectos/brumexa-edge|${DIR}|g" \
-    -e "s|^User=brumelab|User=${OWNER}|" \
     "$DIR/scripts/brumexa-boot.service" > /etc/systemd/system/brumexa-boot.service
 systemctl daemon-reload
 systemctl enable brumexa-boot.service > /dev/null 2>&1
