@@ -2007,6 +2007,7 @@ function _saveEnv(key, value) {
   } catch (e) { console.warn(`[comando] no se pudo guardar ${key}:`, e.message); }
 }
 require('./lib/device-commands').configure({
+  pinHash: () => getEnvVal('STAFF_PIN_HASH') || null,   // modo encargado (se lee en vivo)
   getVolume: () => Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
   setVolume: (p) => {
     const g = _pctToGain(p);
