@@ -149,12 +149,12 @@ UX.view('luz', {
     function paintShell() {
       // La vista previa muestra una carcasa real: 'Personalizado' son colores de luz, no una carcasa, así que va neutra.
       el.querySelector('#l-shell').style.background = A.colorKey === 'custom' ? '#1c1c1e' : shellBg(A.colorKey);
-      const name = A.schemes.colors[A.colorKey]?.label || A.colorKey;
+      const name = A.colorKey === 'custom' ? 'Personalizada' : (A.schemes.colors[A.colorKey]?.label || A.colorKey);
       const sty = (A.styleList.find((s) => s.key === A.styleKey) || {}).label || A.styleKey;
       el.querySelector('#l-cap').textContent = `Brumexa ${name.toLowerCase()} · luz ${sty.toLowerCase()} · tira de 8 luces`;
       el.querySelector('#l-shell-name').textContent = `· ${name}`;
       el.querySelector('#l-swatches').innerHTML = Object.entries(A.schemes.colors).map(([k, d]) =>
-        `<button type="button" data-k="${esc(k)}" aria-pressed="${k === A.colorKey}" aria-label="${esc(d.label)}" title="${esc(d.label)}" style="background:${shellBg(k)}"></button>`).join('');
+        `<button type="button" data-k="${esc(k)}" aria-pressed="${k === A.colorKey}" aria-label="${esc(k === 'custom' ? 'Personalizada' : d.label)}" title="${esc(k === 'custom' ? 'Personalizada' : d.label)}" style="background:${shellBg(k)}"></button>`).join('');
     }
     function renderRoles() {
       el.querySelector('#l-roles').innerHTML = A.schemes.roles.map((r) => {
