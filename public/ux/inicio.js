@@ -13,18 +13,17 @@ UX.view('inicio', {
       connecting: { tag: 'Conectando',  title: 'Despertando',           sub: 'Se está conectando con el servidor.' },
       listen:     { tag: 'Te escucha',  title: 'Hablá tranquilo',       sub: 'Cuando hagas una pausa, Brumexa responde.' },
       think:      { tag: 'Pensando',    title: 'Armando la respuesta',  sub: 'Un segundo…' },
-      speak:      { tag: 'Hablando',    title: 'Brumexa te responde',   sub: 'Si le hablás, te escucha.' },
+      speak:      { tag: 'Hablando',    title: 'Brumexa te responde',   sub: 'Mientras habla no te escucha: esperá a que termine.' },
       'no-wifi':  { tag: 'Sin Wi‑Fi',   title: 'Sin Wi‑Fi',             sub: 'Revisá la red en Conexión.' },
       'no-server':{ tag: 'Sin servidor', title: 'Sin servidor',         sub: 'Hay Wi‑Fi, pero no llega a la nube de Brumexa. Se reconecta sola.' },
     };
-    const NB = 40;
     el.innerHTML = `
       <section class="hero">
         <div class="orb" aria-hidden="true"><canvas id="orb"></canvas></div>
         <p class="tag" id="h-tag">…</p>
         <h1 id="h-title">Brumexa</h1>
         <p class="sub" id="h-sub"></p>
-        <div class="wave" id="wave" aria-hidden="true">${'<span></span>'.repeat(NB)}</div>
+        <div class="wave" aria-hidden="true"><canvas id="wave"></canvas></div>
         <div class="sending" role="status"><span class="dot" id="s-dot"></span><span id="s-txt"></span></div>
         <div class="btns" id="acts" style="justify-content:center;margin-top:8px"></div>
       </section>
@@ -38,9 +37,9 @@ UX.view('inicio', {
 
     const orb = window.BxOrb(el.querySelector('#orb'));
     UX.onLeave(() => orb.stop());
-    const bars = [...el.querySelectorAll('#wave span')];
-    const wave = Array.from({ length: NB }, () => ({ v: 0.08, kind: 'idle' }));
-    let n = 0, phase = null, since = Date.now();
+    const wave = window.BxWave(el.querySelector('#wave'));
+    UX.onLeave(() => wave.stop());
+    let phase = null, since = Date.now();
 
     // Ajustes "a mano"
     get('/setup/config').then((c) => {
@@ -78,20 +77,6 @@ UX.view('inicio', {
       b.disabled = false;
     });
 
-    function paintWave(dark) {
-      bars.forEach((b, i) => {
-        const w = wave[i], h = 248 + Math.sin(i / 4 + n / 6) * 9;
-        let col = 'var(--idle)', glow = 'none';
-        if (w.kind === 'agent') col = dark ? `hsl(${h.toFixed(0)} 70% 80%)` : `hsl(${h.toFixed(0)} 38% 70%)`;
-        else if (w.kind === 'voice') {
-          col = dark ? `hsl(${h.toFixed(0)} 88% 74%)` : `hsl(${h.toFixed(0)} 52% 64%)`;
-          glow = `0 0 ${dark ? 10 : 8}px hsl(${h.toFixed(0)} ${dark ? 85 : 50}% 65% / .3)`;
-        }
-        b.style.height = `${Math.max(8, w.v * 100).toFixed(0)}%`;
-        b.style.background = col; b.style.boxShadow = glow;
-      });
-    }
-
     every(250, async () => {
       const lv = await get('/panel/live');
       const p = lv.offline === 'wifi' ? 'no-wifi' : lv.offline === 'server' && lv.phase === 'sleep' ? 'no-server' : lv.phase;
@@ -105,19 +90,20 @@ UX.view('inicio', {
       el.querySelector('#h-sub').textContent = p === 'sleep' && muted ? 'No escucha su nombre hasta que lo vuelvas a prender.' : s.sub;
 
       const mic = Math.min(1, (lv.mic || 0) * 2.5), spk = Math.min(1, (lv.spk || 0) * 2.5);
+      // Voz tuya: en charla se envía; dormida, te oye pero no envía nada.
+      // Mientras Brumexa habla el mic manda silencio (half-duplex): solo su voz.
       const voice = p === 'listen' && lv.voice;
-      let next = { v: 0.08, kind: 'idle' };
-      if (p === 'speak') next = { v: Math.max(0.12, spk), kind: 'agent' };
-      else if (voice) next = { v: Math.max(0.5, mic), kind: 'voice' };
-      else if (p === 'listen') next = { v: Math.min(0.3, Math.max(0.08, mic)), kind: 'idle' };
-      wave.shift(); wave.push(next); n++;
-      paintWave(document.documentElement.dataset.theme === 'dark');
+      const heard = p === 'sleep' && !muted && lv.voice;
+      if (p === 'speak') wave.push({ v: Math.max(0.15, spk), kind: 'agent' });
+      else if (voice) wave.push({ v: Math.max(0.35, mic), kind: 'voice' });
+      else if (heard) wave.push({ v: Math.max(0.3, mic), kind: 'local' });
+      else wave.push({ v: 0, kind: 'idle' });
 
       const orbMode = { sleep: 'sleep', connecting: 'think', listen: 'listen', think: 'think', speak: 'speak', 'no-wifi': 'err', 'no-server': 'err' }[p] || 'sleep';
       orb.set({ mode: orbMode, amp: p === 'speak' ? spk : voice ? mic : 0 });
 
-      const [dot, txt] = p === 'sleep' ? (muted ? ['bad', 'Mic apagado'] : ['', 'Esperando "Hey Brumexa"'])
-        : p === 'speak' ? ['on', 'Brumexa habla']
+      const [dot, txt] = p === 'sleep' ? (muted ? ['bad', 'Mic apagado'] : heard ? ['', 'Te oye · no envía nada'] : ['', 'Esperando "Hey Brumexa"'])
+        : p === 'speak' ? ['on', 'Brumexa habla · no te escucha']
         : p === 'think' || p === 'connecting' ? ['', 'Esperando respuesta']
         : p === 'listen' ? (voice ? ['on', 'Es voz · enviando'] : ['', 'Silencio · no envía'])
         : ['bad', 'Sin conexión'];

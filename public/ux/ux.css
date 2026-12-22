@@ -158,8 +158,8 @@ select.inp { padding-right: 8px; }
 .hero .tag { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 .hero h1 { margin: 0; font: 800 clamp(32px, 5vw, 50px)/1.08 Manrope, Inter, sans-serif; letter-spacing: -.02em; }
 .hero .sub { margin: 0; font-size: 17px; color: var(--mut); max-width: 460px; }
-.wave { display: flex; align-items: center; justify-content: center; gap: 3px; height: 40px; width: min(320px, 90%); margin-top: 6px; }
-.wave span { flex: 1; min-width: 2px; border-radius: 3px; background: var(--idle); height: 8%; transition: height .14s, background .25s, box-shadow .25s; }
+.wave { height: 44px; width: min(360px, 92%); margin-top: 6px; }
+.wave canvas { display: block; width: 100%; height: 100%; }
 .sending { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--mut); }
 
 /* ── Gráficos de barras (Pruebas) ── */
