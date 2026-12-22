@@ -31,6 +31,9 @@ const VOICE   = process.env.ONBOARDING_VOICE_ID || 'h60rOzgfLmYsntfqgGu2'; // So
 const MODEL   = process.env.ELEVENLABS_TTS_MODEL || 'eleven_turbo_v2_5';
 const only    = arg('--only') ? arg('--only').split(',') : null;
 const LEAD_MS = 120;   // silencio al inicio: el parlante no se come la primera sílaba
+// Un poco más pausada que la voz por default (que sonaba acelerada en frases
+// cortas). ONBOARDING_VOICE_SPEED la cambia (0,7–1,2 de ElevenLabs).
+const SPEED   = parseFloat(process.env.ONBOARDING_VOICE_SPEED || '0.9');
 
 const NORMALIZE_ONLY = process.argv.includes('--normalize');
 const TARGET_DB = -16;     // RMS de la voz (sin contar silencios)
@@ -42,7 +45,7 @@ async function tts(text) {
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_24000`, {
     method: 'POST',
     headers: { 'xi-api-key': API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: MODEL, language_code: 'es' }),
+    body: JSON.stringify({ text, model_id: MODEL, language_code: 'es', voice_settings: { speed: SPEED } }),
   });
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return Buffer.from(await res.arrayBuffer());
