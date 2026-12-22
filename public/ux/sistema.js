@@ -46,6 +46,10 @@ function main(el) {
           <div class="mut" style="font-size:13px" id="p-ww-hint">Decí la frase y mirá si la barra pasa la línea.</div>
         </div>
       </section>`)}
+    ${grp('Modo encargado', card(`
+      <div class="row"><span class="stack"><span>PIN del encargado${info('Para cambiar volumen, luces o modo tranquilo hablando, el encargado dice "modo encargado" y este PIN. Sin PIN, nadie los puede cambiar por voz.', 'el PIN')}</span><span id="pin-st">…</span></span>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><label class="sr" for="pin-in">Nuevo PIN</label><input id="pin-in" class="inp mono" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 a 8 números" style="width:150px"><button type="button" class="btn sm" id="pin-save">Guardar</button></span></div>
+    `) + '<p class="msg" id="pin-msg" role="status"></p>')}
     ${grp('Más', card(`
       ${linkRow('#/sistema/equipo', 'Estado del equipo', 'Wi‑Fi, temperatura, memoria, disco, arreglos')}
       ${linkRow('#/sistema/laboratorio', 'Laboratorio', 'Registros, terminal, procesos, grabaciones, actualizar a mano')}
@@ -90,6 +94,19 @@ function main(el) {
     $('#p-ww-hint').textContent = !debug.workerReady ? 'El detector todavía no está listo.'
       : last && last.msAgo < 60000 ? `La escuchó hace ${Math.round(last.msAgo / 1000)} s (${last.score.toFixed(2)}).`
       : 'Decí la frase y mirá si la barra pasa la línea.';
+  });
+
+  // ── PIN del modo encargado (la Pi guarda solo el hash) ──
+  const pinSt = (on) => { $('#pin-st').textContent = on ? 'Configurado' : 'Sin PIN: nadie cambia volumen ni luces por voz'; };
+  get('/setup/staff-pin').then((r) => pinSt(r.configured)).catch(() => { $('#pin-st').textContent = 'No se pudo consultar'; });
+  $('#pin-save').addEventListener('click', async () => {
+    const pin = $('#pin-in').value.trim();
+    if (!/^\d{4,8}$/.test(pin)) return msg('#pin-msg', 'El PIN tiene que ser de 4 a 8 números.', true);
+    try {
+      const r = await post('/setup/staff-pin', { pin });
+      if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
+      $('#pin-in').value = ''; pinSt(true); msg('#pin-msg', 'PIN guardado. Ya vale.');
+    } catch (err) { msg('#pin-msg', err.message, true); }
   });
 
   // ── Botones de prueba ──

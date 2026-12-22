@@ -2030,6 +2030,17 @@ require('./lib/device-commands').configure({
     };
   },
 });
+
+// PIN del modo encargado, desde Sistema › Modo encargado. Nunca se devuelve
+// ni se loguea: solo si hay uno puesto. Vacío = sin PIN (nadie cambia nada).
+app.get('/setup/staff-pin', (_req, res) => res.json({ configured: !!getEnvVal('STAFF_PIN_HASH') }));
+app.post('/setup/staff-pin', express.json(), (req, res) => {
+  const pin = String(req.body?.pin ?? '').trim();
+  if (pin && !/^\d{4,8}$/.test(pin)) return res.status(400).json({ ok: false, error: 'El PIN tiene que ser de 4 a 8 números.' });
+  _saveEnv('STAFF_PIN_HASH', pin ? require('./lib/device-commands').hashPin(pin) : '');
+  console.log(`[comando] PIN de encargado ${pin ? 'cambiado' : 'borrado'} desde la web`);
+  res.json({ ok: true, configured: !!pin });
+});
 setupSystemFixes(app);
 
 // Antes esto dependía de "fuser -k", un binario externo (paquete psmisc)
