@@ -237,7 +237,7 @@ function riesgo(el) {
     } else {
       const r = await post('/onboarding/factory-reset').catch((err) => ({ ok: false, error: err.message }));
       if (!r.ok) { m.className = 'msg bad'; m.textContent = r.error || 'No se pudo'; t.disabled = false; return; }
-      m.className = 'msg ok'; m.textContent = `Listo. Brumexa se desconecta ahora y esta página va a dejar de responder. En unos 30 segundos conectate desde el celu a la red "${r.ap || 'de Brumexa'}" y entrá a http://10.42.0.1:3000.`;
+      m.className = 'msg ok'; m.textContent = `Listo. Brumexa ya arranca la bienvenida: decile "Hey Brumexa". Se desconecta de tu Wi-Fi y esta página deja de responder; la configuración sigue desde el celu, en la red "${r.ap || 'de Brumexa'}".`;
     }
   });
 }
