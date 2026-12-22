@@ -51,7 +51,7 @@
   const sw = (id, on, label) => `<button type="button" class="sw" id="${id}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}"></button>`;
   const seg = (id, opts, cur, label) => `<div class="seg" role="group" aria-label="${esc(label)}" id="${id}">${opts.map(([k, l]) => `<button type="button" data-k="${esc(k)}" aria-pressed="${String(k) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
   const head = (title, lead, back) => `<div class="head">${back ? `<a class="back" href="#/${back[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>${esc(back[1])}</a>` : ''}<h1 class="pg">${esc(title)}</h1>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}</div>`;
-  const linkRow = (href, title, sub, val = '', cls = '') => `<a class="row link ${cls}" href="${href}"><span class="stack"><span>${esc(title)}</span>${sub ? `<span>${esc(sub)}</span>` : ''}</span><span class="val">${val}${CHEV}</span></a>`;
+  const linkRow = (href, title, sub, val = '', cls = '') => `<a class="row link ${cls}" href="${href}"><span class="stack"><span>${esc(title)}</span>${sub ? `<span>${esc(sub)}</span>` : ''}</span><span class="val">${val ? `<span class="vt">${val}</span>` : ''}${CHEV}</span></a>`;
 
   // Fila con slider que guarda solo, con un pequeño respiro al arrastrar.
   function range({ id, label, min, max, step, value, fmt, infoText }) {

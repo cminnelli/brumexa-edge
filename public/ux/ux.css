@@ -99,7 +99,11 @@ h1.pg { margin: 12px 0 0; font: 800 clamp(32px, 4.5vw, 44px)/1.1 Manrope, Inter,
 .row .val { font-size: 14px; color: var(--mut); display: flex; align-items: center; gap: 8px; text-align: right; }
 .row .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 160px; }
 /* Botón o flecha al final de una fila: siempre a la derecha, nunca abajo. */
-.row > .btn, .row > .sw, .row.link > .val { flex: none; }
+.row > .btn, .row > .sw { flex: none; }
+/* Fila-link: el valor se acorta con "…" antes que bajar de línea. */
+.row.link { flex-wrap: nowrap; }
+.row.link > .val { flex: 0 1 auto; min-width: 0; max-width: 50%; }
+.row.link .vt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .stack span:last-child:not(:first-child) { font-size: 13px; color: var(--mut); }
 .row.link { width: 100%; text-align: left; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; cursor: pointer; min-height: 60px; color: var(--ink); text-decoration: none; }
 .row.link:first-child { border-top: 0; }
