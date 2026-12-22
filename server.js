@@ -2090,6 +2090,8 @@ httpServer.listen(PORT, async () => {
   // httpServer esté escuchando, los dos procesos pelearían por el mismo
   // GPIO al mismo tiempo. Ver scripts/boot.js para el detalle del handoff.
   leds.init();
+  // Unidad nueva / volver a la bienvenida: "cargando" ya, sin respiración en el medio.
+  if (onboarding.willWelcome()) leds.onboarding('loading');
   _celebrateIfJustUpdated();
 
   // En Linux: maximizar el gain de captura ALSA (Capture/Mic/ADC → 100% cap)
