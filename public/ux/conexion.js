@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Conexión: cuenta (servidor y entornos), Wi‑Fi, red de emergencia y aviso al admin.
 // La clave del equipo nunca se muestra: solo se reemplaza.
 UX.view('conexion', {
@@ -278,3 +280,4 @@ function aviso(el) {
   get('/setup/config').then((c) => { const v = Math.round((parseInt(c.heartbeatIntervalMs, 10) || 30000) / 1000); el.querySelector('#h-b').value = v; el.querySelector('#h-b-v').textContent = `${v} s`; }).catch(() => {});
   wireRange(el, 'h-b', (v) => `${v} s`, (v) => save({ heartbeatIntervalMs: Math.round(parseFloat(v) * 1000) }));
 }
+})();

@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Inicio: el orbe sigue la charla en vivo (GET /panel/live, 4 veces por
 // segundo, solo memoria) y abajo el estado general (GET /panel/status).
 UX.view('inicio', {
@@ -7,7 +9,7 @@ UX.view('inicio', {
   mount(el) {
     const { esc, get, post, save, toast, every, info, grp, card, sw, range, wireRange, wireSwitch } = UX;
     const STATES = {
-      sleep:      { tag: 'Dormida',     title: 'Decí "ei Brúmexa"',     sub: 'Escucha solo su nombre hasta que la despertás.' },
+      sleep:      { tag: 'Dormida',     title: 'Decí "Hey Brumexa"',     sub: 'Escucha solo su nombre hasta que la despertás.' },
       connecting: { tag: 'Conectando',  title: 'Despertando',           sub: 'Se está conectando con el servidor.' },
       listen:     { tag: 'Te escucha',  title: 'Hablá tranquilo',       sub: 'Cuando hagas una pausa, Brumexa responde.' },
       think:      { tag: 'Pensando',    title: 'Armando la respuesta',  sub: 'Un segundo…' },
@@ -114,7 +116,7 @@ UX.view('inicio', {
       const orbMode = { sleep: 'sleep', connecting: 'think', listen: 'listen', think: 'think', speak: 'speak', 'no-wifi': 'err', 'no-server': 'err' }[p] || 'sleep';
       orb.set({ mode: orbMode, amp: p === 'speak' ? spk : voice ? mic : 0 });
 
-      const [dot, txt] = p === 'sleep' ? (muted ? ['bad', 'Mic apagado'] : ['', 'Esperando "ei Brúmexa"'])
+      const [dot, txt] = p === 'sleep' ? (muted ? ['bad', 'Mic apagado'] : ['', 'Esperando "Hey Brumexa"'])
         : p === 'speak' ? ['on', 'Brumexa habla']
         : p === 'think' || p === 'connecting' ? ['', 'Esperando respuesta']
         : p === 'listen' ? (voice ? ['on', 'Es voz · enviando'] : ['', 'Silencio · no envía'])
@@ -138,3 +140,4 @@ UX.view('inicio', {
     });
   },
 });
+})();

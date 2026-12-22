@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Sistema › Laboratorio: herramientas para el que desarrolla.
 //   BxLab(el, tab)  tab: logs | terminal | procesos | grabaciones | avanzado
 window.BxLab = function BxLab(el, tab) {
@@ -7,7 +9,7 @@ window.BxLab = function BxLab(el, tab) {
   const TABS = [['logs', 'Registros'], ['terminal', 'Terminal'], ['procesos', 'Procesos'], ['grabaciones', 'Grabaciones'], ['avanzado', 'Avanzado']];
   if (!TABS.some((t) => t[0] === tab)) tab = 'logs';
   el.innerHTML = `
-    ${head('Laboratorio', 'Herramientas para el que desarrolla: registros, terminal, procesos y grabaciones.', ['sistema', 'Sistema'])}
+    ${head('Laboratorio', 'Herramientas para el que desarrolla: registros, terminal, procesos, grabaciones y actualizar a mano.', ['sistema', 'Sistema'])}
     <div class="pills" role="tablist" aria-label="Herramientas" style="align-self:flex-start">
       ${TABS.map(([k, l]) => `<a role="tab" href="#/sistema/laboratorio/${k}" aria-selected="${k === tab}">${l}</a>`).join('')}
     </div>
@@ -158,13 +160,15 @@ function avanzado(el) {
     </section>
     <section class="cols">
       ${grp('Atajos', card(`
-        <div class="row"><span class="stack"><span>Simular "ei Brúmexa"</span><span>Despierta a Brumexa como si hubiera escuchado su nombre</span></span><button type="button" class="btn sm" id="v-wake">Simular</button></div>
+        <div class="row"><span class="stack"><span>Simular "Hey Brumexa"</span><span>Despierta a Brumexa como si hubiera escuchado su nombre</span></span><button type="button" class="btn sm" id="v-wake">Simular</button></div>
         <a class="row link" href="/onboarding/dev"><span class="stack"><span>Probar la bienvenida</span><span>Recorrido simulado, voces y etapas</span></span>${UX.CHEV}</a>
         ${admin.map((a, i) => `<div class="row"><span class="lbl">Admin · ${esc(a.label)}</span><span style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp mono" data-admin="${i}" value="${esc(a.url)}" spellcheck="false" style="width:min(240px,100%)"><button type="button" class="btn sm" data-go="${i}">Abrir</button></span></div>`).join('')}
       `))}
       ${grp('Endpoints', '<div class="card pad"><input id="v-ef" class="inp" type="search" placeholder="Filtrar rutas" style="width:100%"><div id="v-eps" style="max-height:360px;overflow:auto"></div></div>')}
-    </section>`;
+    </section>
+    ${window.BxUpdate.html()}`;
   const $ = (s) => el.querySelector(s);
+  window.BxUpdate.wire(el);
   const msg = (t, bad) => { $('#v-msg').textContent = t; $('#v-msg').className = `msg ${bad ? 'bad' : 'ok'}`; };
 
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', async () => {
@@ -215,3 +219,4 @@ function avanzado(el) {
   get('/diag/endpoints').then((d) => { routes = d.routes || []; paint(); }).catch(() => { $('#v-eps').textContent = 'No se pudieron cargar.'; });
   $('#v-ef').addEventListener('input', paint);
 }
+})();

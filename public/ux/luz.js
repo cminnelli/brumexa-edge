@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Luz: estilo, carcasa, respiración y color de cada estado, con una vista
 // previa que corre la MISMA animación que la tira (window.LedStyles, servido
 // desde lib/led-styles.js). Con "Mostrarlo también en Brumexa" prendido, el
@@ -14,7 +16,7 @@ UX.view('luz', {
     const { esc, get, post, save, toast, info, grp, card, seg, wireSeg, range, wireRange, sw, wireSwitch, head } = UX;
     const STATES = [
       { key: 'dormida',   label: 'Dormida',      desc: 'Respira tenue mientras espera que la llames', ms: 2600 },
-      { key: 'despierta', label: 'Se despierta', desc: 'Escuchó "ei Brúmexa"', ms: 1000 },
+      { key: 'despierta', label: 'Se despierta', desc: 'Escuchó "Hey Brumexa"', ms: 1000 },
       { key: 'escucha',   label: 'Te escucha',   desc: 'Atenta a lo que decís', ms: 2600 },
       { key: 'vos',       label: 'Vos hablás',   desc: 'La luz sigue tu voz', ms: 2800 },
       { key: 'piensa',    label: 'Piensa',       desc: 'Terminaste de hablar: arma la respuesta', ms: 2800 },
@@ -23,7 +25,7 @@ UX.view('luz', {
       { key: 'duerme',    label: 'Se duerme',    desc: 'Termina la charla', ms: 1700 },
     ];
     const ROLE_STATE = { respiracion: 'dormida', escucha: 'escucha', voz: 'vos', piensa: 'piensa', agente: 'habla' };
-    const BLEND = { dormida: 1200, despierta: 220, escucha: 550, vos: 350, piensa: 650, habla: 500, espera: 800, duerme: 1800 };
+    const BLEND = { dormida: 1200, despierta: 300, escucha: 550, vos: 350, piensa: 650, habla: 500, espera: 800, duerme: 1800 };
 
     const A = {
       schemes: null, colorKey: 'negro', leds: {}, styleKey: 'clasico', styleList: [], styles: (window.LedStyles && window.LedStyles.STYLES) || {},
@@ -147,7 +149,8 @@ UX.view('luz', {
 
     function shellBg(key) { return key === 'custom' ? 'conic-gradient(#ff5f6d,#ffc371,#47e891,#3fa9f5,#a66bff,#ff5f6d)' : (A.schemes.colors[key]?.swatch || '#1c1c1e'); }
     function paintShell() {
-      el.querySelector('#l-shell').style.background = shellBg(A.colorKey);
+      // La vista previa muestra una carcasa real: 'Personalizado' son colores de luz, no una carcasa, así que va neutra.
+      el.querySelector('#l-shell').style.background = A.colorKey === 'custom' ? '#1c1c1e' : shellBg(A.colorKey);
       const name = A.schemes.colors[A.colorKey]?.label || A.colorKey;
       const sty = (A.styleList.find((s) => s.key === A.styleKey) || {}).label || A.styleKey;
       el.querySelector('#l-cap').textContent = `Brumexa ${name.toLowerCase()} · luz ${sty.toLowerCase()} · tira de 8 luces`;
@@ -282,3 +285,4 @@ UX.view('luz', {
     });
   },
 });
+})();

@@ -130,12 +130,19 @@
     cleanups = [];
     document.querySelectorAll('.nav a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.p === name));
     document.querySelectorAll('.nav a[aria-current]').forEach((a) => a.setAttribute('aria-current', 'page'));
-    const el = document.getElementById('view');
-    el.innerHTML = '';
+    // Cada pantalla pinta en su propia caja: si un pedido viejo vuelve tarde,
+    // escribe en una caja ya descolgada y no pisa la pantalla nueva.
+    const view = document.getElementById('view');
+    const el = document.createElement('div');
+    view.replaceChildren(el);
     window.scrollTo(0, 0);
     const v = views[name];
-    const out = v.mount(el, parts.slice(1));
-    if (typeof out === 'function') cleanups.push(out);
+    try {
+      const out = v.mount(el, parts.slice(1));
+      if (typeof out === 'function') cleanups.push(out);
+    } catch (e) {
+      el.innerHTML = `<p class="msg bad">No se pudo abrir esta pantalla: ${esc(e.message)}</p>`;
+    }
     document.title = `Brumexa · ${v.title || NAV.find((n) => n[0] === name)?.[1] || ''}`;
   }
 
@@ -159,14 +166,28 @@
     });
     // Chip de estado: lo mismo que /panel/status, cada 5 s, en todas las pantallas.
     const LBL = { ready: ['ok', 'En línea'], talking: ['on', 'Charlando'], 'weak-wifi': ['warn', 'Wi‑Fi débil'], 'no-server': ['bad', 'Sin servidor'], 'no-wifi': ['bad', 'Sin Wi‑Fi'] };
+    // Aviso emergente cuando cambia algo importante (no en la primera lectura).
+    const NOTE = { 'no-wifi': ['Brumexa se quedó sin Wi‑Fi', true], 'no-server': ['Brumexa perdió la conexión con el servidor', true], 'weak-wifi': ['El Wi‑Fi de Brumexa está débil', true] };
     const chip = document.getElementById('status-chip');
+    let lastState = null, lastOffline = false;
     const tick = async () => {
       if (document.hidden) return;
       try {
         const st = await panelStatus();
         const [cls, txt] = LBL[st.state] || LBL.ready;
         chip.innerHTML = `<span class="dot ${cls}"></span>${txt}`;
-      } catch { chip.innerHTML = '<span class="dot bad"></span>Sin respuesta'; }
+        const s = st.state === 'talking' ? 'ready' : st.state;
+        if (lastOffline) toast('Brumexa volvió a responder');
+        else if (lastState && s !== lastState) {
+          if (NOTE[s]) toast(...NOTE[s]);
+          else if (s === 'ready' && NOTE[lastState]) toast('Brumexa está en línea de nuevo');
+        }
+        lastState = s; lastOffline = false;
+      } catch {
+        chip.innerHTML = '<span class="dot bad"></span>Sin respuesta';
+        if (!lastOffline && lastState) toast('Brumexa no responde (puede estar reiniciando)', true);
+        lastOffline = true;
+      }
     };
     tick(); setInterval(tick, 5000);
   }

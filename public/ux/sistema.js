@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Sistema: pruebas en vivo (Silero, wake word, parlante, micrófono, luces,
 // conexión), chequeo, actualizar, y las pantallas Estado del equipo,
 // Laboratorio (ver laboratorio.js) y Zona de riesgo.
@@ -14,13 +16,21 @@ UX.view('sistema', {
 });
 
 function bars(n) { return '<span></span>'.repeat(n); }
+const testRow = (id, title, sub, cta) => `<div class="row"><span class="stack"><span>${title}</span><span>${sub}</span></span><button type="button" class="btn sm" id="${id}" data-cta="${cta}">${cta}</button></div>`;
 
 function main(el) {
   const { esc, get, post, save, toast, info, grp, card, seg, wireSeg, every, linkRow, head } = UX;
   const NB = 48;
   el.innerHTML = `
     ${head('Sistema')}
-    ${grp('Pruebas · en vivo', `
+    ${grp('Cómo está', '<div class="card" id="chk"></div>')}
+    ${grp('Probar', card(`
+      ${testRow('t-spk', 'Parlante', 'Suena un tono corto', 'Probar')}
+      ${testRow('t-rec', 'Micrófono', 'Graba 5 segundos y los reproduce', 'Grabar')}
+      ${testRow('t-led', 'Luces', 'La tira se pone verde unos segundos', 'Probar')}
+      ${testRow('t-conn', 'Conexión', 'Se presenta ante el servidor y pide el pase a la sala', 'Probar')}
+    `) + '<p class="msg" id="t-msg" role="status"></p>')}
+    ${grp('Escucha en vivo', `
       <section class="cols tight">
         <div class="card pad">
           <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">¿Es voz? · Silero</span><span class="mono mut" style="font-size:13px" id="p-sil-n">—</span></div>
@@ -29,32 +39,14 @@ function main(el) {
           <div class="row" style="padding:10px 0 0;min-height:0"><span class="lbl" style="font-size:14px">Umbral de prueba${info('Qué tan segura tiene que estar Silero de que es voz para mandarla. 0.50 es lo recomendado y casi nunca hace falta tocarlo. Queda guardado hasta que lo vuelvas a cambiar.', 'el umbral')}</span><div id="p-thr-w"></div></div>
         </div>
         <div class="card pad">
-          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">Wake word · "ei Brúmexa"</span><span class="mono mut" style="font-size:13px" id="p-ww-n">—</span></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span style="font-size:15px;font-weight:600">Wake word · "Hey Brumexa"</span><span class="mono mut" style="font-size:13px" id="p-ww-n">—</span></div>
           <div class="bars" id="p-ww" aria-hidden="true"><div class="thr" id="p-ww-thr" style="bottom:50%"></div>${bars(NB)}</div>
           <div class="mut" style="font-size:13px" id="p-ww-hint">Decí la frase y mirá si la barra pasa la línea.</div>
         </div>
-      </section>
-      <div class="btns">
-        <button type="button" class="btn ghost" id="t-spk">Probar parlante</button>
-        <button type="button" class="btn ghost" id="t-rec">Grabar 5 s y escuchar</button>
-        <button type="button" class="btn ghost" id="t-led">Probar luces</button>
-        <button type="button" class="btn ghost" id="t-conn">Probar conexión</button>
-      </div>
-      <p class="msg" id="t-msg" role="status"></p>`)}
-    <section class="cols">
-      ${grp('Chequeo', '<div class="card" id="chk"></div>')}
-      ${grp('Actualizar', `<div class="card pad">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
-          <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px">Actualizar Brumexa</span><span class="mono mut" style="font-size:13px" id="u-ver">…</span></span>
-          <span class="btns"><select class="inp" id="u-br" style="width:auto" aria-label="Versión"><option value="main">Estable</option><option value="dev">Pruebas</option></select><button type="button" class="btn pri" id="u-go">Buscar actualizaciones</button></span>
-        </div>
-        <p class="msg" id="u-msg" role="status"></p>
-        <div class="console mono" id="u-log" hidden style="min-height:0;max-height:200px"></div>
-      </div>`)}
-    </section>
+      </section>`)}
     ${grp('Más', card(`
       ${linkRow('#/sistema/equipo', 'Estado del equipo', 'Temperatura, memoria, disco, versión, arreglos')}
-      ${linkRow('#/sistema/laboratorio', 'Laboratorio', 'Registros, terminal, procesos, grabaciones, avanzado')}
+      ${linkRow('#/sistema/laboratorio', 'Laboratorio', 'Registros, terminal, procesos, grabaciones, actualizar a mano')}
       ${linkRow('#/sistema/riesgo', 'Zona de riesgo', 'Reiniciar, volver a la bienvenida', '', 'danger')}
     `))}`;
   const $ = (s) => el.querySelector(s);
@@ -100,25 +92,25 @@ function main(el) {
   // ── Botones de prueba ──
   $('#t-spk').addEventListener('click', async (e) => {
     const b = e.currentTarget; const stop = b.dataset.on === '1';
-    b.dataset.on = stop ? '' : '1'; b.textContent = stop ? 'Probar parlante' : 'Detener tono';
+    b.dataset.on = stop ? '' : '1'; b.textContent = stop ? 'Probar' : 'Detener';
     try {
       const r = await post('/configuracion/speaker-test');
       if (!r.ok) throw new Error(r.error || r.output || 'No se pudo');
       if (!r.stopped) msg('#t-msg', r.note || 'Tono reproducido');
     } catch (err) { msg('#t-msg', err.message, true); }
-    if (!stop) { b.dataset.on = ''; b.textContent = 'Probar parlante'; }
+    if (!stop) { b.dataset.on = ''; b.textContent = 'Probar'; }
   });
   $('#t-rec').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
       const s = await post('/record/start', {}); if (!s.ok) throw new Error(s.error || 'No se pudo grabar');
-      for (let i = 5; i > 0; i--) { b.textContent = `Grabando… ${i}`; await new Promise((r) => setTimeout(r, 1000)); }
+      for (let i = 5; i > 0; i--) { b.textContent = `Grabando ${i}`; await new Promise((r) => setTimeout(r, 1000)); }
       const r = await post('/record/stop'); if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
-      b.textContent = 'Escuchando…';
+      b.textContent = 'Sonando…';
       const p = await post('/recordings/play', { filename: r.filename }); if (!p.ok) throw new Error(p.error || 'No se pudo reproducir');
       msg('#t-msg', `Grabado y sonando por el parlante (${r.filename}). Está en Laboratorio › Grabaciones.`);
     } catch (err) { msg('#t-msg', err.message, true); post('/record/stop').catch(() => {}); }
-    b.disabled = false; b.textContent = 'Grabar 5 s y escuchar';
+    b.disabled = false; b.textContent = 'Grabar';
   });
   $('#t-led').addEventListener('click', async () => {
     try { const r = await post('/diag/leds/test'); if (!r.ok) throw new Error(r.error || 'Las luces no responden'); msg('#t-msg', 'La tira tiene que verse verde unos segundos.'); }
@@ -131,7 +123,7 @@ function main(el) {
       const t = await post('/configuracion/force-token'); if (!t.ok) throw new Error(t.error || 'Falló el permiso para la sala de voz');
       msg('#t-msg', `Conexión bien${a.status?.businessId ? ` · negocio ${a.status.businessId}` : ''}${t.roomName ? ` · sala ${t.roomName}` : ''}`);
     } catch (err) { msg('#t-msg', err.message, true); }
-    b.disabled = false; b.textContent = 'Probar conexión';
+    b.disabled = false; b.textContent = 'Probar';
   });
 
   // ── Chequeo ──
@@ -146,41 +138,6 @@ function main(el) {
     ];
     $('#chk').innerHTML = rows.map(([k, [c, t]]) => `<div class="row" style="min-height:52px"><span style="font-size:15px">${esc(k)}</span><span class="val"><span class="dot ${c}"></span>${esc(t)}</span></div>`).join('');
   });
-
-  // ── Actualizar ──
-  get('/configuracion/version').then((d) => {
-    if (!d.ok) { $('#u-ver').textContent = d.error || '—'; $('#u-go').disabled = true; return; }
-    const ch = d.branch === 'main' ? 'Estable' : d.branch === 'dev' ? 'Pruebas' : d.branch;
-    $('#u-ver').textContent = `${d.hash} · ${ch}${d.behind === 0 ? ' · al día' : d.behind ? ' · hay una versión nueva' : ''}`;
-    if (d.branch && !['main', 'dev'].includes(d.branch)) $('#u-br').insertAdjacentHTML('beforeend', `<option value="${esc(d.branch)}">${esc(d.branch)}</option>`);
-    if (d.branch) $('#u-br').value = d.branch === 'main' || d.branch === 'dev' ? d.branch : d.branch;
-  }).catch(() => { $('#u-ver').textContent = 'No disponible en este equipo'; $('#u-go').disabled = true; });
-
-  let ws = null;
-  UX.onLeave(() => { try { ws?.close(); } catch { /* nada */ } });
-  function startLog() {
-    const log = $('#u-log'); log.hidden = false; log.textContent = '';
-    try {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/logs`);
-      ws.onmessage = (e) => { let x; try { x = JSON.parse(e.data); } catch { return; } if (x.text?.startsWith('[configuracion] update:')) { log.textContent += `${x.text.replace('[configuracion] update: ', '')}\n`; log.scrollTop = log.scrollHeight; } };
-    } catch { /* sin log en vivo */ }
-  }
-  async function update(stash) {
-    const b = $('#u-go'); b.disabled = true; b.textContent = 'Buscando…'; msg('#u-msg', '');
-    startLog();
-    let d;
-    try { d = await post(stash ? '/configuracion/update/stash-and-retry' : '/configuracion/update', { branch: $('#u-br').value }); }
-    catch (e) { d = { ok: false, error: e.message }; }
-    if (d.ok && d.upToDate) { msg('#u-msg', 'Ya tenés la última versión.'); $('#u-log').hidden = true; }
-    else if (d.ok) { msg('#u-msg', 'Actualizada. Reiniciando…'); UX.waitBack(() => msg('#u-msg', 'El servidor no volvió solo. Revisá pm2 en Laboratorio › Terminal.', true)); return; }
-    else if (d.reason === 'local-changes') {
-      msg('#u-msg', 'Hay archivos sin guardar en el código del equipo (casi siempre algo que generó la Pi). Se pueden guardar aparte sin borrar nada.', true);
-      $('#u-msg').insertAdjacentHTML('beforeend', ' <button type="button" class="textlink" id="u-stash">Guardar aparte y actualizar</button>');
-      $('#u-stash').addEventListener('click', () => update(true));
-    } else msg('#u-msg', d.error || d.output || 'No se pudo actualizar', true);
-    b.disabled = false; b.textContent = 'Buscar actualizaciones';
-  }
-  $('#u-go').addEventListener('click', () => update(false));
 }
 
 function equipo(el) {
@@ -276,7 +233,8 @@ function riesgo(el) {
     } else {
       const r = await post('/onboarding/factory-reset').catch((err) => ({ ok: false, error: err.message }));
       if (!r.ok) { m.className = 'msg bad'; m.textContent = r.error || 'No se pudo'; t.disabled = false; return; }
-      m.className = 'msg ok'; m.textContent = `Volviendo a la bienvenida. En unos 30 segundos aparece su red ${r.ap || ''}: escaneá el QR con el celu o decí "ei Brúmexa".`;
+      m.className = 'msg ok'; m.textContent = `Volviendo a la bienvenida. En unos 30 segundos aparece su red ${r.ap || ''}: escaneá el QR con el celu o decí "Hey Brumexa".`;
     }
   });
 }
+})();

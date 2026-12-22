@@ -1,5 +1,7 @@
 'use strict';
 
+(function () {
+
 // Voz: tiempos y volúmenes de la charla. Cada slider guarda solo
 // (POST /setup/config) y se aplica en caliente.
 UX.view('voz', {
@@ -37,3 +39,4 @@ UX.view('voz', {
     wireSwitch(el, 'v-snd', (on) => save({ notificationSoundsEnabled: on }));
   },
 });
+})();
