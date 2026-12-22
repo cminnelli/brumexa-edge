@@ -1406,7 +1406,7 @@ const _listen = { phase: null, question: null, cancelled: false, silentEnd: fals
 function _listenReset() {
   questionCapture.cancel();
   lkSession.setCapturing(false);
-  _listen.phase = null; _listen.question = null; _listen.cancelled = false; _listen.streamP = null; _listen.warm = false;
+  _listen.phase = null; _listen.question = null; _listen.cancelled = false; _listen.streamP = null; _listen.warm = false; _listen.greet = false;
 }
 
 // Pregunta en vivo (2026-11-09): apenas el agente está, se le manda lo
@@ -1451,6 +1451,20 @@ function _questionDelivered(raw) {
   stopMicMonitor()
     .then(() => lkSession.publishMic())
     .catch(e => console.warn('[wake] publishMic:', e.message));
+}
+
+// "Hey Brumexa" solo, sin pregunta: el agente saluda (lo dice el LLM) y
+// la charla sigue normal con el mic de la sesión. Si todavía conecta, se
+// saluda apenas el agente está (agent-ready / agent-audio).
+function _greetWhenReady() {
+  if (!_listen.greet || !(_agentConfirmed || lkSession.isAgentReady()) || !lkSession.isActive()) return;
+  _listen.greet = false;
+  const lp = lkSession.room?.localParticipant;
+  if (!lp) return;
+  lp.sendText('{}', { topic: 'brumexa.greet' })
+    .then(() => { console.log('[wake] le pedí al agente que salude'); return stopMicMonitor(); })
+    .then(() => lkSession.publishMic())
+    .catch(e => { console.warn('[wake] no se pudo pedir el saludo:', e.message); if (_listen.phase === 'thinking') { _listen.phase = null; leds.idle(); } });
 }
 
 // La pregunta ya está grabada y el agente ya está: se manda.
@@ -1523,15 +1537,15 @@ function _onWake({ forceOffline } = {}) {
       if (_listen.streamP) _finishQuestionStream(pcm);
       else { _listen.question = pcm; _sendQuestionWhenReady(); }
     },
+    // Dijiste solo "Hey Brumexa": te saluda y sigue la charla (antes se
+    // volvía a dormir callada y parecía que no te había oído).
     onNoSpeech: () => {
-      console.log('[wake] no preguntaste nada: vuelvo a dormir');
-      _listen.cancelled = true;
-      _listen.phase = null;
-      leds.sleep();
-      // En caliente: vuelve al reposo (la sala sigue). Si ya conectó, cortar sin
-      // ruido; si todavía conecta, corta startSession al terminar.
-      if (warm) lkSession.rest('no-question').catch(() => {});
-      else if (lkSession.isActive()) { _listen.silentEnd = true; lkSession.stop('no-question').catch(() => {}); }
+      console.log('[wake] dijiste solo "Hey Brumexa": te saluda');
+      lkSession.setCapturing(false);
+      _listen.phase = 'thinking';
+      _listen.greet = true;
+      leds.thinking();
+      _greetWhenReady();
     },
   });
   lkSession.setCapturing(true);
@@ -1650,6 +1664,7 @@ lkSession.on('connected',     () => { if (!_listen.phase) stopMicMonitor(); _ses
 // más arriba).
 // El agente avisó que ya puede recibir la pregunta: mandarla sin esperar a oírlo.
 lkSession.on('agent-ready', () => {
+  _greetWhenReady();
   _sendQuestionWhenReady();
   _startQuestionStream();
 });
@@ -1663,6 +1678,7 @@ lkSession.on('agent-audio',   () => {
   // Si se quiere volver: soundEffects.buildLivekitChimePcm() + lkSession.playChime().
   void yaEstabaConfirmado;
   // Si la pregunta ya estaba grabada, sale ahora; si todavía hablás, va en vivo.
+  _greetWhenReady();
   _sendQuestionWhenReady();
   _startQuestionStream();
 });
