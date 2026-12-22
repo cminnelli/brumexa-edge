@@ -178,7 +178,7 @@ const app = express();
 // Cada línea logueada pasa por lib/log-stream.js y se retransmite por
 // WebSocket a quien tenga /logs abierto — a ese volumen es puro ruido (y
 // trabajo de más) sin beneficio real de diagnóstico.
-const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status', '/onboarding/state', '/onboarding/presence', '/onboarding/dev/info']);
+const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status', '/panel/status', '/panel/live', '/local/status', '/onboarding/state', '/onboarding/presence', '/onboarding/dev/info']);
 app.use((req, _res, next) => {
   // Sin timestamp manual acá — lib/log-stream.js ya le agrega hora+ms a
   // TODO console.log centralizado (ver _patchConsole), con más precisión
@@ -202,40 +202,22 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 
-// ─── GET / ───────────────────────────────────────────────────────────────────
+// ─── GET / — la web entera (public/index.html + public/ux/*) ─────────────────
+// Una sola página con secciones por hash: #/inicio, #/voz, #/luz, #/conexion,
+// #/sistema. Las direcciones viejas siguen andando: llevan a su sección.
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+const OLD_PAGES = {
+  '/terminal':    '/#/sistema/laboratorio/terminal',
+  '/logs':        '/#/sistema/laboratorio/logs',
+  '/diagnostico': '/#/sistema',
+  '/endpoints':   '/#/sistema/laboratorio/avanzado',
+};
+for (const [from, to] of Object.entries(OLD_PAGES)) app.get(from, (_req, res) => res.redirect(302, to));
 
-// ─── GET /terminal — terminal remota como página propia (antes era un tab) ───
-app.get('/terminal', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
-});
-
-// ─── GET /logs — visor de logs en vivo (server via WS + sistema por polling
-// liviano) — pensado para mirar en paralelo mientras se prueba algo (ej. el
-// gate de ruido del mic), sin tener que entrar por SSH.
-app.get('/logs', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'logs.html'));
-});
-
-// ─── GET /diagnostico — pruebas de hardware (mic/speaker/LEDs/grabaciones)
-// + diagnóstico de conexión (RAG/token), todo lo que antes vivía repartido
-// entre el Panel y Configuración. Script propio (diagnostico.js), no
-// comparte app.js con el Panel — ver el comentario grande al principio de
-// ese archivo para el porqué.
-app.get('/diagnostico', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'diagnostico.html'));
-});
-
-// ─── GET /endpoints — todas las rutas HTTP del server, leídas en vivo del
-// router de Express (ver lib/route-list.js). Las páginas (/diagnostico,
-// /configuracion…) piden datos a rutas como /diag/mic-level — esta página
-// las muestra todas en un lugar, con link directo a las GET para ver el
-// JSON crudo. /diag/endpoints es el mismo listado en JSON.
-app.get('/endpoints', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'endpoints.html'));
-});
+// GET /diag/endpoints — todas las rutas HTTP del server, leídas en vivo del
+// router de Express (ver lib/route-list.js). Se listan en Laboratorio › Avanzado.
 app.get('/diag/endpoints', (_req, res) => {
   res.json({ routes: require('./lib/route-list').listRoutes(app) });
 });
@@ -408,14 +390,11 @@ app.get('/setup/config', (_req, res) => {
     micGateEnabled:       getVal('MIC_GATE_ENABLED')       || 'true',
     micGateAttenuationDb: getVal('MIC_GATE_ATTENUATION_DB') || '-90',
     micPrerollMs:         getVal('MIC_PREROLL_MS')          || '300',
-    // Modo de detección de voz — 'volume' (siempre, probado) o 'vad'
-    // (volumen + Silero VAD) — ver lib/mic-speech-gate.js.
-    micDetectionMode: getVal('MIC_DETECTION_MODE') || 'volume',
+    // Umbral de Silero (lib/mic-speech-gate.js decide siempre con Silero).
     vadThreshold: getVal('VAD_SPEECH_THRESHOLD') || '0.5',
     // Chimes de conexión (WiFi/LiveKit) — ver lib/sound-effects.js.
     notificationSoundsEnabled: getVal('NOTIFICATION_SOUNDS_ENABLED') || 'true',
     notificationVolume:        getVal('NOTIFICATION_VOLUME')         || '1.0',
-    wakewordEnabled: getVal('WAKEWORD_ENABLED') || 'false', // WAKEWORD — apagado por default, ver lib/wakeword-gate.js
     brumexaColor: getVal('BRUMEXA_COLOR') || 'negro',
     // Ritmo de los LEDS — ver lib/leds.js (setBreathePeriodMs, setHangoverMs,
     // setOnsetDurationMs, setOffsetDurationMs) para el porqué de cada uno.
@@ -582,9 +561,8 @@ app.post('/setup/config', express.json(), async (req, res) => {
     ragApiUrl, deviceId, apiKey, micGain, speakerGain, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
     ledBreathePeriodMs, ledHangoverMs, ledOnsetMs, ledOffsetMs,
     alsaMicDevice, alsaSpeakerDevice,
-    micGateEnabled, micGateAttenuationDb, micPrerollMs, micDetectionMode, vadThreshold,
+    micGateEnabled, micGateAttenuationDb, micPrerollMs, vadThreshold,
     notificationSoundsEnabled, notificationVolume,
-    wakewordEnabled, // WAKEWORD
     apSsid, apPass,
   } = req.body || {};
 
@@ -635,11 +613,9 @@ app.post('/setup/config', express.json(), async (req, res) => {
     if (alsaSpeakerDevice !== undefined) content = setEnvLine(content, 'SPEAKER_ALSA_DEVICE', alsaSpeakerDevice);
     if (micGateEnabled       !== undefined) content = setEnvLine(content, 'MIC_GATE_ENABLED',        micGateEnabled);
     if (micGateAttenuationDb !== undefined) content = setEnvLine(content, 'MIC_GATE_ATTENUATION_DB', micGateAttenuationDb);
-    if (micDetectionMode     !== undefined) content = setEnvLine(content, 'MIC_DETECTION_MODE',       micDetectionMode);
-    if (vadThreshold         !== undefined) content = setEnvLine(content, 'VAD_SPEECH_THRESHOLD',     vadThreshold);
+    if (vadThreshold        !== undefined) content = setEnvLine(content, 'VAD_SPEECH_THRESHOLD',     vadThreshold);
     if (notificationSoundsEnabled !== undefined) content = setEnvLine(content, 'NOTIFICATION_SOUNDS_ENABLED', notificationSoundsEnabled);
     if (notificationVolume        !== undefined) content = setEnvLine(content, 'NOTIFICATION_VOLUME',         notificationVolume);
-    if (wakewordEnabled           !== undefined) content = setEnvLine(content, 'WAKEWORD_ENABLED',             wakewordEnabled); // WAKEWORD
     if (micPrerollMs         !== undefined) content = setEnvLine(content, 'MIC_PREROLL_MS',           micPrerollMs);
     // Vacío es un valor válido acá (= "volver a usar el hostname") — se guarda
     // tal cual, no se pisa con un default. Solo si pasó la validación de arriba
@@ -686,15 +662,9 @@ app.post('/setup/config', express.json(), async (req, res) => {
     if (ledOffsetMs        !== undefined) { const v = parseFloat(ledOffsetMs);        if (!isNaN(v)) leds.setOffsetDurationMs(v); }
     if (micGateEnabled       !== undefined) lkSession.setMicGateEnabled(micGateEnabled !== 'false' && micGateEnabled !== false);
     if (micGateAttenuationDb !== undefined) { const v = parseFloat(micGateAttenuationDb); if (!isNaN(v)) lkSession.setMicGateAttenuationDb(v); }
-    if (micDetectionMode     !== undefined) micGate.setDetectionMode(micDetectionMode);
     if (vadThreshold         !== undefined) { const v = parseFloat(vadThreshold); if (!isNaN(v)) micGate.setVadThreshold(v); }
     if (notificationSoundsEnabled !== undefined) soundEffects.setSoundsEnabled(notificationSoundsEnabled !== 'false' && notificationSoundsEnabled !== false);
     if (notificationVolume        !== undefined) { const v = parseFloat(notificationVolume); if (!isNaN(v)) soundEffects.setNotificationGain(v); }
-    if (wakewordEnabled           !== undefined) { // WAKEWORD
-      const on = wakewordEnabled === 'true' || wakewordEnabled === true;
-      wakewordGate.setEnabled(on);
-      console.log(`[wakeword-gate] toggle → ${on ? 'ACTIVADO' : 'desactivado'} desde /configuracion`);
-    }
     if (micPrerollMs         !== undefined) { const v = parseFloat(micPrerollMs);         if (!isNaN(v)) lkSession.setMicPrerollMs(v); }
 
     res.json({ ok: true, restarting: false, apSsid: apSsidResult, apPass: apPassResult });
@@ -1833,6 +1803,34 @@ app.get('/panel/status', async (_req, res) => {
     serverUp: serverHealth.isUp(),
     version: require('./lib/device-health').version(),
     ...health,
+  });
+});
+
+// ─── GET /panel/live — lo mínimo para el orbe de Inicio ─────────────────────
+// Se pide 4 veces por segundo mientras Inicio está abierto: solo lee memoria.
+//   phase: sleep | connecting | listen | think | speak
+//   voice: hay voz tuya confirmada (se está mandando) · mic/spk: nivel 0..1
+let _agentState = null;
+lkSession.on('agent-state', (s) => { _agentState = s; });
+lkSession.on('disconnected', () => { _agentState = null; });
+app.get('/panel/live', (_req, res) => {
+  const now = Date.now();
+  const st = lkSession.getStatus();
+  const inCall = lkSession.isActive();
+  const spk = inCall ? lkSession.speakerPeakAt(now, 150) : 0;
+  const mic = now - _micLevel.updatedAt < 1000 ? _micLevel.level : 0;
+  let phase = 'sleep';
+  if (st.status === 'connecting' || st.isReconnecting) phase = 'connecting';
+  else if (inCall && (spk > 0.03 || lkSession.isSpeakerBusy())) phase = 'speak';
+  else if (_listen.phase === 'thinking' || (inCall && _agentState === 'thinking')) phase = 'think';
+  else if (inCall || _listen.phase === 'listening') phase = 'listen';
+  res.json({
+    phase,
+    voice: micGate.isVoiceActive(),
+    mic: Math.round(mic * 1000) / 1000,
+    spk: Math.round(spk * 1000) / 1000,
+    micEnabled: st.micEnabled,
+    offline: _offlineReason(),
   });
 });
 

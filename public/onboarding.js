@@ -241,7 +241,7 @@ poll.now = () => fetchState().then(g => { if (g) { state = g.data; render(); } }
 
 function setLinks(base) {
   $('handoff-config').href = `${base}/`;
-  $('done-config').href = `${base}/configuracion`;
+  $('done-config').href = `${base}/#/voz`;
 }
 
 setInterval(() => {
