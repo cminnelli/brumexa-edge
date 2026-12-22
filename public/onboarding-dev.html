@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pruebas de bienvenida — Brumexa</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%238B7CF0'/%3E%3C/svg%3E">
+<style>
+  body { margin: 0; background: #0b0f19; color: #e6ebf5; font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; display: grid; gap: 14px; }
+  h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 0 0 10px; color: #9fb0d0; text-transform: uppercase; letter-spacing: .05em; }
+  .card { background: #121829; border: 1px solid #222b42; border-radius: 14px; padding: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  button, select { font: inherit; color: inherit; background: #1b2338; border: 1px solid #2c3754; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  button.main { background: #2563eb; border-color: #2563eb; }
+  button.warn { background: #3a1820; border-color: #6b2635; }
+  button:disabled { opacity: .5; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
+  .kv span:nth-child(odd) { color: #8b9ab8; }
+  .stage { font-size: 22px; font-weight: 700; color: #7cc4ff; }
+  .muted { color: #8b9ab8; font-size: 13px; }
+  .ap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .ap img { width: 150px; height: 150px; background: #fff; border-radius: 10px; padding: 6px; }
+  code { background: #1b2338; padding: 2px 6px; border-radius: 6px; }
+  .voice { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #1d2540; }
+  .voice:first-child { border: 0; }
+  .voice .txt { flex: 1; font-size: 14px; }
+  .missing { color: #ffb066; font-size: 12px; }
+  #msg { min-height: 20px; color: #9be29b; font-size: 14px; }
+  a { color: #7cc4ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pruebas de bienvenida</h1>
+  <p class="muted">Herramientas del onboarding. Nada de esta página toca el Wi-Fi.</p>
+
+  <section class="card">
+    <h2>Estado</h2>
+    <div class="stage" id="st-stage">—</div>
+    <div class="kv" id="st-kv"></div>
+  </section>
+
+  <section class="card">
+    <h2>Recorrido completo</h2>
+    <p class="muted">Se elige en <a href="/onboarding" target="_blank">/onboarding</a>: <b>dev</b> (simulado, no toca el Wi-Fi) o <b>prod</b> (real: pausa tu Wi-Fi, levanta la red de configuración y vuelve sola si en 10 minutos nadie la configura).</p>
+    <div class="grid"><button id="b-wake">Simular «Hey Brumexa»</button><button id="b-dev-stop">Terminar recorrido dev</button></div>
+  </section>
+
+
+  <section class="card">
+    <h2>Simular una etapa (solo pantalla, luces y voz)</h2>
+    <div class="grid">
+      <select id="sim-stage"></select>
+      <select id="sim-reason"></select>
+      <button class="main" id="b-sim">Simular</button>
+      <button id="b-sim-off">Volver a la normal</button>
+    </div>
+    <p class="muted">No toca la red. Abrí /onboarding en otra pestaña para ver la pantalla.</p>
+  </section>
+
+  <section class="card">
+    <h2>Voces</h2>
+    <div id="voices"></div>
+  </section>
+
+  <div id="msg"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()).catch(() => ({ ok: false }));
+const msg = (t) => { $('msg').textContent = t; };
+let built = false;
+
+async function refresh() {
+  const r = await fetch('/onboarding/dev/info', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
+  if (!r) return msg('Sin respuesta de la Pi (¿cambió de red?)');
+  const s = r.state;
+  $('st-stage').textContent = s.stage + (s.simulated ? ' (simulada)' : '');
+  const kv = {
+    'Sesión activa': s.active ? 'sí' : 'no', 'Completado': s.completed ? 'sí' : 'no', 'Modo': s.mode,
+    'Red elegida': s.ssid || '—', 'Error': s.error ? `${s.error.reason}: ${s.error.message}` : '—',
+    'Detalle': s.detail || '—', 'Modo dev': s.dev ? 'sí' : 'no', 'Red en pausa (prod)': s.paused || '—', 'Hostname': s.hostname,
+    'Esperas cortas (ONBOARDING_FAST)': s.fast ? 'sí' : 'no',
+    'Portal cautivo (se abre sola)': s.ap?.portal ? 'instalado' : 'falta: sudo bash scripts/setup-captive.sh',
+  };
+  $('st-kv').innerHTML = Object.entries(kv).map(([k, v]) => `<span>${k}</span><span>${String(v).replace(/</g, '&lt;')}</span>`).join('');
+  if (!built) {
+    built = true;
+    $('sim-stage').innerHTML = r.stages.map(x => `<option>${x}</option>`).join('');
+    $('sim-reason').innerHTML = r.errors.map(x => `<option>${x}</option>`).join('');
+    $('voices').innerHTML = r.voices.map(v => `<div class="voice"><button data-voice="${v.key}">▶ ${v.key}</button><div class="txt">${v.text}${v.file ? '' : '<div class="missing">falta el .wav</div>'}</div></div>`).join('');
+    document.querySelectorAll('[data-voice]').forEach(b => b.onclick = () => post('/onboarding/test/voice', { key: b.dataset.voice }));
+  }
+}
+
+$('b-wake').onclick = async () => { await post('/diag/wake'); refresh(); };
+$('b-dev-stop').onclick = async () => { await post('/onboarding/dev/stop'); refresh(); };
+$('b-sim').onclick = async () => { await post('/onboarding/test/simulate', { stage: $('sim-stage').value, reason: $('sim-reason').value }); refresh(); };
+$('b-sim-off').onclick = async () => { await post('/onboarding/test/simulate', { stage: null }); refresh(); };
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

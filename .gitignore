@@ -11,3 +11,6 @@ data/
 # deja el equipo sin poder actualizar hasta limpiar a mano. Visto en
 # producción el 2026-09-30 — server.js crasheó 3 veces seguidas.
 core.*
+
+# Binario de la primera luz (se compila en cada Pi, ver scripts/setup-fastboot.sh)
+scripts/boot-led

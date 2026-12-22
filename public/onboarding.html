@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0A12">
+<title>Brumexa</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%238B7CF0'/%3E%3C/svg%3E">
+<script>
+  // Mismo tema que la web: el del celu (desde la red de Brumexa no hay preferencia guardada).
+  document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+</script>
+<link rel="stylesheet" href="/onboarding.css?v=3">
+</head>
+<body>
+
+<main class="app">
+  <div id="banner" class="banner" hidden></div>
+
+  <header class="brand"><i></i>brumexa</header>
+
+  <div class="orb-wrap"><div id="orb" class="orb" data-fx="waiting"><canvas aria-hidden="true"></canvas></div></div>
+
+  <!-- Elegir modo (Brumexa ya configurada) -->
+  <section class="screen" data-screen="mode">
+    <h1>Bienvenida de Brumexa</h1>
+    <p>¿Cómo querés recorrerla?</p>
+    <button class="btn primary" id="btn-mode-dev">Recorrido simulado (dev)</button>
+    <p class="muted small">Voz, luces y pantallas reales. No toca el Wi-Fi: Brumexa sigue conectada.</p>
+    <button class="btn ghost" id="btn-mode-prod">Onboarding real (prod)</button>
+    <p class="muted small">Como recién sacada de la caja: deja tu Wi-Fi en pausa y crea su red de configuración.</p>
+  </section>
+
+  <!-- Confirmar modo real -->
+  <section class="screen" data-screen="prod-confirm">
+    <h1>Onboarding real</h1>
+    <p>Brumexa va a dejar tu Wi-Fi en pausa y crear la red <b class="v-ap"></b>.</p>
+    <p class="muted small">Conectá tu celular a esa red y abrí <b>http://10.42.0.1:3000/onboarding</b>. Si en 10 minutos nadie la configura, vuelve sola a tu Wi-Fi. También podés cancelar desde la página en cualquier momento.</p>
+    <button class="btn primary" id="btn-prod-go">Empezar onboarding real</button>
+    <button class="btn link" id="btn-prod-back">Volver</button>
+  </section>
+
+  <!-- Brumexa cambió a su red de configuración -->
+  <section class="screen" data-screen="prod-go">
+    <h1>Conectate a Brumexa</h1>
+    <p>Escaneá el QR (o uní tu celular a la red <b class="v-ap"></b>): la página se abre sola.</p>
+    <p class="muted small">Si no se abre, entrá a <b class="v-url">http://10.42.0.1:3000/onboarding</b></p>
+    <p class="muted small">Si en 10 minutos nadie la configura, Brumexa vuelve sola a tu Wi-Fi.</p>
+  </section>
+
+  <!-- Bienvenida -->
+  <section class="screen" data-screen="intro">
+    <h1>¡Hola! Soy Brumexa</h1>
+    <p>Vamos a configurarme para que podamos empezar a trabajar. Solo necesito el Wi-Fi de tu casa o negocio.</p>
+    <p class="muted small">Decime <b>«Hey Brumexa»</b> y te voy guiando con mi voz.</p>
+    <button class="btn primary" data-go="networks">Empezar</button>
+  </section>
+
+  <!-- Elegir red -->
+  <section class="screen" data-screen="networks">
+    <h1>Conectemos tu Brumexa</h1>
+    <p>Elegí la red Wi-Fi donde querés que me conecte.</p>
+    <div id="net-scan" class="scanning" hidden>
+      <span class="radar"><i></i><i></i><i></i></span>
+      <span id="net-scan-txt">Buscando redes cerca…</span>
+    </div>
+    <ul id="net-list" class="net-list"></ul>
+    <p id="net-status" class="muted center" hidden></p>
+    <div class="row">
+      <button class="btn ghost" id="btn-rescan">Actualizar redes</button>
+      <button class="btn ghost" data-go="manual">Mi red no aparece</button>
+    </div>
+  </section>
+
+  <!-- Red manual -->
+  <section class="screen" data-screen="manual">
+    <h1>¿Cómo se llama tu red?</h1>
+    <p>Escribí el nombre exacto, respetando mayúsculas.</p>
+    <input id="inp-ssid" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nombre de la red">
+    <button class="btn primary" id="btn-manual-next">Seguir</button>
+    <button class="btn link" data-go="networks">Volver a la lista</button>
+  </section>
+
+  <!-- Contraseña -->
+  <section class="screen" data-screen="password">
+    <h1 id="pw-title">Contraseña</h1>
+    <p id="pw-error" class="error-text" hidden></p>
+    <p id="pw-hint">Ingresá la contraseña de <b id="pw-ssid"></b>.</p>
+    <div class="pass-field">
+      <input id="inp-pass" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Contraseña del Wi-Fi">
+      <button class="eye" id="btn-eye" type="button" aria-label="Mostrar contraseña">Ver</button>
+    </div>
+    <button class="btn primary" id="btn-connect">Conectar Brumexa</button>
+    <button class="btn link" data-go="networks">Elegir otra red</button>
+  </section>
+
+  <!-- Conectando -->
+  <section class="screen" data-screen="connecting">
+    <div class="loader" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>Intentando conectarme…</h1>
+    <p>Estoy probando tu Wi-Fi <b class="v-ssid"></b>. Dame unos segundos.</p>
+    <p class="muted small">Es normal que tu celular se desconecte de Brumexa un momento. Escuchala: te va a avisar cómo salió.</p>
+  </section>
+
+  <!-- Se cortó la conexión con el celular -->
+  <section class="screen" data-screen="handoff">
+    <h1>Escuchá a Brumexa</h1>
+    <p>Tu celular se desconectó de Brumexa mientras ella prueba tu red. Es normal.</p>
+    <p id="handoff-wait" class="muted small">Estoy buscándola de nuevo…</p>
+    <div id="handoff-late" hidden>
+      <p>Si Brumexa te dijo <b>«¡Lo conseguimos!»</b>, ya está todo listo.</p>
+      <a class="btn primary" id="handoff-config">Abrir Brumexa</a>
+      <p class="muted small">Si te dijo que no pudo conectarse, volvé a unir tu celular a la red <b class="v-ap"></b> y abrí esta página otra vez.</p>
+    </div>
+  </section>
+
+  <!-- Éxito -->
+  <section class="screen" data-screen="success">
+    <h1>¡Lo conseguimos!</h1>
+    <p>Ya estoy conectada a <b class="v-ssid"></b>.</p>
+  </section>
+
+  <!-- Inicializando -->
+  <section class="screen" data-screen="initializing">
+    <h1>Preparando todo</h1>
+    <p>Estoy preparando todo para empezar.</p>
+    <p id="init-detail" class="muted small" hidden></p>
+  </section>
+
+  <!-- Final -->
+  <section class="screen" data-screen="done">
+    <h1>¡Bienvenido a Brumexa!</h1>
+    <p id="done-ready">Ahora sí, estamos listos. Cuando me necesites, decí <b>«Hey Brumexa»</b> y, en la misma frase, preguntame lo que quieras.</p>
+    <p class="muted small" id="done-example">Por ejemplo: «Hey Brumexa, ¿qué me recomendás?»</p>
+    <p id="done-missing" hidden>Ya estoy conectada. <b>Te falta cargar los datos de tu negocio</b> en el panel de Brumexa. Cuando estén, decí <b>«Hey Brumexa»</b> y empezamos.</p>
+    <a class="btn ghost" id="done-config">Ir a la configuración</a>
+  </section>
+</main>
+
+<script src="/ux/orb.js?v=5"></script>
+<script>
+  // El orbe de partículas de la web, siguiendo la etapa (onboarding.js cambia data-fx).
+  (function () {
+    var box = document.getElementById('orb'), orb = window.BxOrb && window.BxOrb(box.querySelector('canvas'));
+    if (!orb) return;
+    var MODE = { waiting: 'sleep', welcome: 'listen', configuring: 'listen', connecting: 'think', initializing: 'think', error: 'err', success: 'ok', done: 'ok' };
+    var paint = function () { orb.set({ mode: MODE[box.dataset.fx] || 'sleep', amp: 0.35 }); };
+    new MutationObserver(paint).observe(box, { attributes: true, attributeFilter: ['data-fx'] });
+    paint();
+  })();
+</script>
+<script src="/onboarding.js"></script>
+</body>
+</html>

@@ -2,307 +2,46 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Brumexa — Panel</title>
-  <!-- Los <svg> inline (íconos del navbar, etc.) no tienen width/height propio
-       — sin CSS se ven "gigantes" (tamaño por default del navegador) durante
-       el instante antes de que cargue style.css, o si llega a fallar la
-       carga. Esta regla mínima (inline, no bloquea nada) les pone un techo
-       razonable YA, antes de que exista cualquier otro CSS — el tamaño
-       final y preciso lo siguen dando las reglas de style.css normales
-       una vez que cargan, esto es solo la red de seguridad. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Brumexa</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%238B7CF0'/%3E%3C/svg%3E">
   <style>svg { width: 1em; height: 1em; }</style>
   <script>
-    // Aplica el tema guardado ANTES de pintar — evita el flash del tema
-    // equivocado al cargar. El resto del toggle vive en theme.js.
+    // Tema antes de pintar: el guardado o, si nunca se tocó, el del sistema.
     (function () {
       var t = localStorage.getItem('brumexa-theme');
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <!-- No-bloqueante (media=print + onload) — ver el comentario grande en
-       public/local.html: esta página también se ve conectado al AP de
-       emergencia, sin internet real, y un <link rel=stylesheet> normal a
-       un dominio externo sin ruta a internet traba el render entero. -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="/style.css?v=27" />
-  <link rel="stylesheet" href="/panel.css?v=2" />
+  <!-- No bloqueante: esta página también se abre desde la red de emergencia, sin internet. -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/ux/ux.css?v=9" />
 </head>
 <body>
-
-<!-- ═══════════════════════════════════════════════════════════
-     HEADER
-════════════════════════════════════════════════════════════ -->
-<header class="site-header">
-  <div class="site-header__inner">
-    <div class="site-header__brand">
-      <span class="brand-dot" id="sm-device-dot"></span>
-      <span class="brand-name">Brumexa</span>
-    </div>
-    <nav class="tab-nav"></nav><script src="/nav.js?v=1"></script>
-    <div class="site-header__actions">
-      <button id="nav-session-btn" class="btn-ghost" type="button" title="Conectar/desconectar la sesión de voz">▶ Conectar</button>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button>
-    </div>
+<header class="top">
+  <a class="brand" href="#/inicio"><i></i>brumexa</a>
+  <nav class="nav" aria-label="Secciones"><div class="pills"></div></nav>
+  <div class="top-r">
+    <div class="status-chip" id="status-chip" role="status"><span class="dot"></span>…</div>
+    <button type="button" class="icon-btn" id="theme-btn"></button>
   </div>
 </header>
+<main id="view"></main>
 
-<!-- ═══════════════════════════════════════════════════════════
-     PANEL — configuración y estado de la sesión de voz
-════════════════════════════════════════════════════════════ -->
-<main id="panel-section" class="page-wrap">
-
-  <!-- Estados compartidos (setLiveKitStatus/setChannelStatus/setMicStatus) —
-       ya no se muestran como franja aparte (quedaba repetido con el estado
-       que ahora vive adentro de cada card), pero los elementos se dejan acá,
-       ocultos, para que esas funciones sigan teniendo dónde escribir. -->
-  <div class="status-bar" style="display:none" aria-hidden="true">
-    <div class="stat-chip">
-      <span class="stat-chip__dot" id="sm-lk-dot"></span>
-      <div class="stat-chip__body">
-        <span class="stat-chip__label">Servidor LiveKit</span>
-        <span class="stat-chip__val" id="sm-lk-val">Verificando…</span>
-        <span class="stat-chip__sub" id="sm-lk-sub">cloud de voz IA</span>
-      </div>
-    </div>
-    <div class="stat-chip" id="sm-canal-card">
-      <span class="stat-chip__dot" id="sm-canal-dot"></span>
-      <div class="stat-chip__body">
-        <span class="stat-chip__label">Sesión activa</span>
-        <span class="stat-chip__val" id="sm-canal-val">Sin conexión</span>
-        <span class="stat-chip__sub" id="sm-canal-sub">sala y agente IA</span>
-      </div>
-    </div>
-    <div class="stat-chip">
-      <span class="stat-chip__dot" id="sm-mic-dot"></span>
-      <div class="stat-chip__body">
-        <span class="stat-chip__label">Micrófono</span>
-        <span class="stat-chip__val" id="sm-mic-val">Inactivo</span>
-        <span class="stat-chip__sub" id="sm-mic-sub">fuente de audio</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── Layout principal — una sola columna, centrada, más minimalista ── -->
-  <div class="panel-layout">
-    <div class="panel-main">
-
-      <!-- § Cómo está Brumexa — lo principal del Panel (ver panel.js) -->
-      <section class="hero" id="hero" data-state="ready">
-        <div class="orb" aria-hidden="true"></div>
-        <h1 class="hero__title" id="hero-title">Brumexa</h1>
-        <p class="hero__sub" id="hero-sub">Mirando cómo está…</p>
-        <div class="hero__tiles">
-          <div class="tile">
-            <div class="tile__label"><span class="tile__dot" id="t-wifi-dot"></span>Wi-Fi</div>
-            <div class="tile__val" id="t-wifi-val">—</div>
-            <div class="tile__sub" id="t-wifi-sub"></div>
-          </div>
-          <div class="tile">
-            <div class="tile__label"><span class="tile__dot" id="t-server-dot"></span>Servidor</div>
-            <div class="tile__val" id="t-server-val">—</div>
-            <div class="tile__sub" id="t-server-sub"></div>
-          </div>
-          <div class="tile">
-            <div class="tile__label"><span class="tile__dot" id="t-talk-dot"></span>Última charla</div>
-            <div class="tile__val" id="t-talk-val">—</div>
-            <div class="tile__sub" id="t-talk-sub"></div>
-          </div>
-          <div class="tile">
-            <div class="tile__label"><span class="tile__dot" id="t-ver-dot"></span>Versión</div>
-            <div class="tile__val mono" id="t-ver-val">—</div>
-            <div class="tile__sub" id="t-ver-sub"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Conexión manual de voz y log — plegados: la Pi es para mirar, no para conectar -->
-      <details class="panel-advanced">
-        <summary>Conexión manual y registro <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <div class="panel-advanced__body">
-
-      <!-- § Conexión a LiveKit — todo lo de esta sesión vive acá adentro -->
-      <div class="card">
-        <div class="card-section-hdr">
-          <span class="card-section-icon"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><path d="M9 4h6"/><circle cx="9" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg></span>
-          <div>
-            <div class="card-section-title">LiveKit — Agente IA</div>
-            <div class="card-section-desc">Conectate al servidor LiveKit para hablar con el agente de IA</div>
-          </div>
-          <div class="session-uptime" id="session-uptime" style="display:none">
-            <span class="uptime-dot"></span>
-            <span id="uptime-display">00:00:00</span>
-          </div>
-        </div>
-
-        <!-- Fuente de audio — solo Pi/Linux -->
-        <div id="audio-source-wrap" style="display:none">
-          <div class="divider"></div>
-          <div class="field">
-            <label class="field-label">Fuente de audio</label>
-            <div class="source-selector">
-              <label class="source-opt">
-                <input type="radio" name="audio-source" value="browser" checked />
-                <span class="source-opt-inner">
-                  <span class="source-opt-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/><circle cx="6.3" cy="7" r="0.55" fill="currentColor" stroke="none"/><circle cx="8.6" cy="7" r="0.55" fill="currentColor" stroke="none"/></svg></span>
-                  <span class="source-opt-text">
-                    <strong>Browser</strong>
-                    <small>Micrófono del dispositivo que accede a esta página</small>
-                  </span>
-                </span>
-              </label>
-              <label class="source-opt">
-                <input type="radio" name="audio-source" value="pi" />
-                <span class="source-opt-inner">
-                  <span class="source-opt-icon"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span>
-                  <span class="source-opt-text">
-                    <strong>Raspberry Pi</strong>
-                    <small>Mic físico conectado a la Pi (captura ALSA)</small>
-                  </span>
-                </span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Destino de audio (speaker) — solo Pi/Linux -->
-        <div id="speaker-dest-wrap" style="display:none">
-          <div class="divider"></div>
-          <div class="field">
-            <label class="field-label">Salida de audio (speaker)</label>
-            <div class="source-selector">
-              <label class="source-opt">
-                <input type="radio" name="speaker-dest" value="browser" checked />
-                <span class="source-opt-inner">
-                  <span class="source-opt-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/><circle cx="6.3" cy="7" r="0.55" fill="currentColor" stroke="none"/><circle cx="8.6" cy="7" r="0.55" fill="currentColor" stroke="none"/></svg></span>
-                  <span class="source-opt-text">
-                    <strong>Browser</strong>
-                    <small>Reproduce en el dispositivo que visualiza esta página</small>
-                  </span>
-                </span>
-              </label>
-              <label class="source-opt">
-                <input type="radio" name="speaker-dest" value="pi" />
-                <span class="source-opt-inner">
-                  <span class="source-opt-icon"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4Z"/><path d="M16.5 9.5a3 3 0 0 1 0 5"/><path d="M19.5 7a7 7 0 0 1 0 10"/></svg></span>
-                  <span class="source-opt-text">
-                    <strong>Raspberry Pi</strong>
-                    <small>Reproduce en el altavoz físico conectado a la Pi (ALSA)</small>
-                  </span>
-                </span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Flujo de conexión -->
-        <div id="lk-steps-card">
-          <div class="divider"></div>
-          <label class="field-label">Estado del flujo</label>
-          <div class="steps-row">
-            <div class="step">
-              <div class="step-circle idle" id="step-token-circle">1</div>
-              <div class="step-name">Token</div>
-              <div class="step-msg" id="step-token-msg">—</div>
-            </div>
-            <div class="step-line" id="conn-1"></div>
-            <div class="step">
-              <div class="step-circle idle" id="step-connect-circle">2</div>
-              <div class="step-name">Sala LiveKit</div>
-              <div class="step-msg" id="step-connect-msg">—</div>
-            </div>
-            <div class="step-line" id="conn-2"></div>
-            <div class="step">
-              <div class="step-circle idle" id="step-publish-circle">3</div>
-              <div class="step-name">Micrófono</div>
-              <div class="step-msg" id="step-publish-msg">—</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Mini VU meter — visible cuando el mic está transmitiendo -->
-        <div id="mini-vu-wrap" class="mini-vu" style="display:none">
-          <div class="divider"></div>
-          <div class="mini-vu__row">
-            <span class="mini-vu__label">Audio transmitido</span>
-            <span id="mini-vu-db" class="mini-vu__db">— dB</span>
-          </div>
-          <div class="mini-vu__track">
-            <div id="mini-vu-bar" class="mini-vu__fill"></div>
-          </div>
-        </div>
-
-        <!-- Estado en vivo de la sala — sala, agente, speaker, LEDs -->
-        <div class="divider"></div>
-        <div class="dbg-rows">
-          <div class="dbg-row">
-            <span class="dbg-icon"><svg viewBox="0 0 24 24"><path d="M2 8.5a16 16 0 0 1 20 0"/><path d="M5.5 12a11 11 0 0 1 13 0"/><path d="M9 15.5a6 6 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg></span>
-            <div class="dbg-body">
-              <div class="dbg-label">LiveKit</div>
-              <div class="dbg-val" id="dbg-lk-val">Sin conectar</div>
-              <div class="dbg-sub" id="dbg-lk-sub">—</div>
-            </div>
-            <span class="dbg-dot idle" id="dbg-lk-dot"></span>
-          </div>
-          <div class="dbg-row">
-            <span class="dbg-icon"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><path d="M9 4h6"/><circle cx="9" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg></span>
-            <div class="dbg-body">
-              <div class="dbg-label">Agente IA</div>
-              <div class="dbg-val" id="dbg-agent-val">Sin sala</div>
-              <div class="dbg-sub" id="dbg-agent-sub">—</div>
-            </div>
-            <span class="dbg-dot idle" id="dbg-agent-dot"></span>
-          </div>
-          <div class="dbg-row">
-            <span class="dbg-icon"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4Z"/><path d="M16.5 9.5a3 3 0 0 1 0 5"/><path d="M19.5 7a7 7 0 0 1 0 10"/></svg></span>
-            <div class="dbg-body">
-              <div class="dbg-label">Speaker</div>
-              <div class="dbg-val" id="dbg-spk-val">Inactivo</div>
-              <div class="dbg-sub" id="dbg-spk-sub">—</div>
-            </div>
-            <span class="dbg-dot idle" id="dbg-spk-dot"></span>
-          </div>
-        </div>
-
-        <!-- Botón principal -->
-        <div class="connect-row">
-          <button id="btn-mic" class="btn-connect">Conectar</button>
-          <button id="btn-reconectar" class="btn-reconnect" style="display:none">↺ Reconectar</button>
-        </div>
-
-      </div><!-- /card conexión -->
-
-      <!-- § Log de eventos -->
-      <div class="card">
-        <div class="card-hdr-row">
-          <div class="card-section-hdr" style="margin-bottom:0">
-            <span class="card-section-icon"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="M9 11h6"/><path d="M9 15h6"/><path d="M9 8h2"/></svg></span>
-            <div>
-              <div class="card-section-title">Log de eventos</div>
-              <div class="card-section-desc">Registro en tiempo real de conexiones y errores</div>
-            </div>
-          </div>
-          <button class="btn-ghost" id="btn-clear-log">Limpiar</button>
-        </div>
-        <ul id="log" class="event-log"></ul>
-      </div>
-
-        </div>
-      </details>
-
-    </div><!-- /panel-main -->
-
-  </div><!-- /panel-layout -->
-
-</main><!-- #panel-section -->
-
-<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
-<script src="/theme.js?v=1"></script>
-<script src="/session-quick.js?v=1"></script>
-<script src="/admin-link.js?v=1"></script>
-<script src="/app.js?v=34"></script>
-<script src="/panel.js?v=2"></script>
+<script src="/ux/base.js?v=9"></script>
+<script src="/ux/orb.js?v=9"></script>
+<script src="/ux/wave.js?v=9"></script>
+<script src="/ux/inicio.js?v=9"></script>
+<script src="/ux/voz.js?v=9"></script>
+<script src="/led-styles.js"></script>
+<script src="/ux/luz.js?v=9"></script>
+<script src="/ux/conexion.js?v=9"></script>
+<script src="/ux/sistema.js?v=9"></script>
+<script src="/ux/actualizar.js?v=9"></script>
+<script src="/ux/laboratorio.js?v=9"></script>
+<script src="/update-overlay.js?v=9" defer></script>
 </body>
 </html>

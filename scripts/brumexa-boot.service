@@ -1,14 +1,25 @@
 [Unit]
-Description=Brumexa - arranque temprano (antes que PM2; hoy solo prende LEDs, ver scripts/boot.js)
+Description=Brumexa - arranque temprano (primera luz, antes que PM2; ver scripts/boot-led.c)
+# Sin dependencias por defecto y sin esperar local-fs.target: esa espera
+# incluía el chequeo y montaje de /boot/firmware (~1.4 s) que la luz no
+# necesita. Solo hace falta el disco principal (ya montado a esta altura) y
+# /dev/spidev0.0, que boot-led reintenta solo hasta que aparece.
 DefaultDependencies=no
-After=local-fs.target
 Before=sysinit.target
 
 [Service]
 Type=simple
-User=brumelab
+# Root a propósito: tan temprano el SPI todavía no tiene el permiso del grupo
+# "spi" (lo pone udev más tarde) y como usuario se perdían ~4.6 s esperando.
+# Además carga el driver del SPI sin esperar a udev. El programa solo maneja
+# la tira y sale apenas server.js escucha.
+User=root
+ExecStartPre=-/sbin/modprobe -a spi_bcm2835 spidev
 WorkingDirectory=/home/brumelab/proyectos/brumexa-edge
-ExecStart=/usr/bin/node /home/brumelab/proyectos/brumexa-edge/scripts/boot.js
+# ($$ = un $ literal para systemd.)
+# Binario en C (arranca en milisegundos). Si todavía no se compiló, cae al
+# boot.js de siempre (Node, ~4 s más lento) para no quedar nunca sin luz.
+ExecStart=/bin/sh -c 'D=/home/brumelab/proyectos/brumexa-edge; P=$$(sed -n "s/^PORT=//p" "$$D/.env" 2>/dev/null | tr -dc 0-9); if [ -x "$$D/scripts/boot-led" ]; then exec "$$D/scripts/boot-led" "$$D" "$${P:-3000}"; else exec /usr/bin/node "$$D/scripts/boot.js"; fi'
 Restart=no
 StandardOutput=journal
 StandardError=journal

@@ -1,7 +1,7 @@
 'use strict';
 
-// Pantalla "Actualizando Brumexa" — se monta sola en todas las páginas (la
-// carga nav.js). Mientras se instala una versión nueva (pedida desde el admin
+// Pantalla "Actualizando Brumexa" — se monta sola en la web (la carga
+// public/index.html). Mientras se instala una versión nueva (pedida desde el admin
 // o desde /configuracion) tapa la página y no deja tocar nada: al final el
 // server se reinicia y cualquier cambio a medias se perdería. Muestra el paso
 // real (GET /configuracion/update/status), sigue durante el reinicio y, cuando
