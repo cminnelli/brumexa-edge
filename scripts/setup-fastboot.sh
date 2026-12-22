@@ -8,7 +8,17 @@
 #   3. Apaga cloud-init (~6 s en cada arranque, solo sirve la primera vez que
 #      se graba la SD con Raspberry Pi Imager).
 #
-# Idempotente. Uso:  sudo bash scripts/setup-fastboot.sh
+# Etapa 2 (toca cómo arranca Linux, con copia de respaldo):
+#   4. Sin initramfs: el kernel monta la SD directo (ext4 y el driver de la
+#      SD vienen integrados, se verifica antes). La revisión de la SD tras un
+#      corte de luz pasa a hacerse DESPUÉS de la primera luz, no antes.
+#   5. Arranque silencioso: sin logo de colores, sin espera inicial, sin
+#      consola en pantalla (la Pi no tiene pantalla).
+#   Respaldo: /boot/firmware/config.txt.brumexa-bak y cmdline.txt.brumexa-bak.
+#   Si la Pi no arrancara: poner la SD en la PC y renombrar esos dos .bak
+#   a config.txt y cmdline.txt (la partición de arranque se ve en Windows).
+#
+# Idempotente. Uso:  sudo bash scripts/setup-fastboot.sh [--reiniciar]
 # install.sh lo corre solo en las unidades nuevas.
 
 set -euo pipefail
@@ -43,4 +53,40 @@ else
   echo "✔ cloud-init ya estaba apagado"
 fi
 
-echo "Listo. Se nota en el próximo arranque (desenchufar y enchufar)."
+# 4 y 5. Arranque de Linux más corto
+BOOT=/boot/firmware
+[ -d "$BOOT" ] || BOOT=/boot
+CFG="$BOOT/config.txt"; CMD="$BOOT/cmdline.txt"
+if [ -f "$CFG" ] && [ -f "$CMD" ]; then
+  [ -f "$CFG.brumexa-bak" ] || cp "$CFG" "$CFG.brumexa-bak"
+  [ -f "$CMD.brumexa-bak" ] || cp "$CMD" "$CMD.brumexa-bak"
+
+  BUILTIN="/lib/modules/$(uname -r)/modules.builtin"
+  if grep -q '/ext4.ko' "$BUILTIN" && grep -q '/mmc_block.ko' "$BUILTIN"; then
+    if grep -q '^auto_initramfs=1' "$CFG"; then
+      sed -i 's/^auto_initramfs=1/auto_initramfs=0/' "$CFG"
+    elif ! grep -q '^auto_initramfs=0' "$CFG"; then
+      printf '\n[all]\nauto_initramfs=0\n' >> "$CFG"
+    fi
+    echo "✔ Sin initramfs (la SD se monta directo)"
+  else
+    echo "• initramfs se deja: este kernel no trae ext4/mmc integrados"
+  fi
+
+  if ! grep -q '^# Brumexa: arranque rápido' "$CFG"; then
+    printf '\n[all]\n# Brumexa: arranque rápido (scripts/setup-fastboot.sh)\ndisable_splash=1\nboot_delay=0\n' >> "$CFG"
+  fi
+  LINE="$(head -n1 "$CMD")"
+  LINE="$(echo "$LINE" | sed -e 's/ console=tty1//')"
+  echo "$LINE" | grep -qw quiet || LINE="$LINE quiet"
+  echo "$LINE" > "$CMD"
+  echo "✔ Arranque silencioso (sin logo, sin espera, sin consola en pantalla)"
+else
+  echo "• No encontré config.txt/cmdline.txt: se saltea la etapa 2"
+fi
+
+echo "Listo. Se nota en el próximo arranque."
+if [ "${1:-}" = "--reiniciar" ]; then
+  echo "Reiniciando en 3 s..."
+  (sleep 3; systemctl reboot) > /dev/null 2>&1 &
+fi
