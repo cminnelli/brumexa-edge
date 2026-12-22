@@ -107,6 +107,20 @@ b  { color: var(--text); font-weight: 600; }
 .bars i:nth-child(1) { height: 25%; } .bars i:nth-child(2) { height: 50%; } .bars i:nth-child(3) { height: 75%; } .bars i:nth-child(4) { height: 100%; }
 .bars i.on { background: var(--cyan); }
 
+/* ── Buscando redes: ondas de Wi-Fi que se encienden en secuencia ── */
+.scanning { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 15px; padding: 6px 0; }
+.radar { position: relative; width: 28px; height: 22px; flex: none; }
+.radar i {
+  position: absolute; left: 50%; bottom: 0; border: 2.5px solid var(--cyan); border-color: var(--cyan) transparent transparent transparent;
+  border-radius: 50%; transform: translateX(-50%); opacity: .15; animation: radar 1.4s ease-in-out infinite;
+}
+.radar i:nth-child(1) { width: 8px;  height: 8px;  bottom: 0;   border-width: 4px; animation-delay: 0s; }
+.radar i:nth-child(2) { width: 18px; height: 18px; bottom: -5px; animation-delay: .2s; }
+.radar i:nth-child(3) { width: 28px; height: 28px; bottom: -10px; animation-delay: .4s; }
+@keyframes radar { 0%, 100% { opacity: .15; } 35% { opacity: 1; } }
+.scanning[hidden] { display: none; }
+.net-list li { animation: enter .35s ease both; }
+
 /* ── Aviso arriba (simulación / modo prueba) ── */
 .banner { font-size: 13px; text-align: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 196, 0, .1); border: 1px solid rgba(255, 196, 0, .3); color: #ffd866; }
 .banner button { margin-left: 6px; background: none; border: 0; color: #fff; text-decoration: underline; font: inherit; cursor: pointer; }

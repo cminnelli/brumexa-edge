@@ -1818,7 +1818,7 @@
     try { data = await fetch('/onboarding/factory-reset', { method: 'POST' }).then(r => r.json()); }
     catch (e) { data = { ok: false, error: e.message }; }
     if (data.ok) {
-      out.innerHTML = `<div class="flow-note ok">✔ Reiniciando el onboarding. En unos 30 segundos aparece su red <b>${esc(data.ap || '')}</b>: escaneá el QR con el celular para configurarla.</div>`;
+      out.innerHTML = `<div class="flow-note ok">✔ <b>Reiniciando el onboarding.</b> En unos 30 segundos aparece su red <b>${esc(data.ap || '')}</b>. Escaneá el QR con el celular, o decí <b>«hey Brumexa»</b> y te guío con la voz.</div>`;
     } else {
       out.innerHTML = `<div class="flow-note bad">✘ ${esc(data.error || 'No se pudo')}</div>`;
       btn.disabled = false;

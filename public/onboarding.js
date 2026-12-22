@@ -94,31 +94,45 @@ function bars(signal) {
 }
 const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-let scanning = false, scannedOnce = false;
-async function scan() {
-  if (scanning) return;
-  scanning = scannedOnce = true;
-  $('net-status').hidden = false;
-  $('net-status').textContent = 'Buscando redes…';
-  $('btn-rescan').disabled = true;
-  try {
-    const r = await fetch('/wifi/scan').then(x => x.json());
-    const list = $('net-list');
-    list.innerHTML = '';
-    for (const n of r.networks || []) {
-      const open = !n.security || n.security === 'open' || n.security === '--';
-      const li = document.createElement('li');
-      li.innerHTML = `${bars(n.signal)}<span class="net-name">${esc(n.ssid)}</span><span class="net-lock">${open ? 'abierta' : ''}</span>`;
-      li.onclick = () => openPassword({ ssid: n.ssid, open });
-      list.appendChild(li);
-    }
-    $('net-status').hidden = !!(r.networks || []).length;
-    $('net-status').textContent = 'No encontré redes. Probá actualizar, o escribila a mano.';
-  } catch {
-    $('net-status').textContent = 'No pude buscar redes. Probá de nuevo.';
+// Lista al instante (/wifi/scan/quick devuelve lo que ya sabe) y, mientras
+// la Pi termina un escaneo de fondo, la animación de "buscando" y una nueva
+// consulta cada 1,5 s hasta que llega la lista fresca.
+let scannedOnce = false, scanTimer = null, lastListKey = '';
+function renderNets(networks) {
+  const key = networks.map(n => `${n.ssid}|${Math.round(n.signal / 25)}`).join(',');
+  if (key === lastListKey) return;                     // sin cambios: no redibujar (no parpadea)
+  lastListKey = key;
+  const list = $('net-list');
+  list.innerHTML = '';
+  for (const n of networks) {
+    const open = !n.security || n.security === 'open' || n.security === '--';
+    const li = document.createElement('li');
+    li.innerHTML = `${bars(n.signal)}<span class="net-name">${esc(n.ssid)}</span><span class="net-lock">${open ? 'abierta' : ''}</span>`;
+    li.onclick = () => openPassword({ ssid: n.ssid, open });
+    list.appendChild(li);
   }
-  $('btn-rescan').disabled = false;
-  scanning = false;
+}
+function setScanning(on, count) {
+  $('net-scan').hidden = !on;
+  $('net-scan-txt').textContent = count ? 'Buscando más redes…' : 'Buscando redes cerca…';
+  $('btn-rescan').disabled = on;
+  $('net-status').hidden = on || count > 0;
+  $('net-status').textContent = 'No encontré redes. Probá actualizar, o escribila a mano.';
+}
+async function scan(force = false) {
+  scannedOnce = true;
+  clearTimeout(scanTimer);
+  if (force) setScanning(true, $('net-list').children.length);
+  try {
+    const r = await fetch(`/wifi/scan/quick${force ? '?force=1' : ''}`, { cache: 'no-store' }).then(x => x.json());
+    const nets = r.networks || [];
+    renderNets(nets);
+    setScanning(!!r.scanning, nets.length);
+    if (r.scanning) scanTimer = setTimeout(() => scan(false), 1500);
+  } catch {
+    setScanning(false, $('net-list').children.length);
+    if (!$('net-list').children.length) { $('net-status').hidden = false; $('net-status').textContent = 'No pude buscar redes. Probá de nuevo.'; }
+  }
 }
 
 function openPassword(net) {
@@ -238,7 +252,7 @@ $('btn-mode-dev').onclick = devStart;
 $('btn-mode-prod').onclick = () => { local = 'prod-confirm'; render(); };
 $('btn-prod-go').onclick = prodStart;
 $('btn-prod-back').onclick = () => { local = 'mode'; render(); };
-$('btn-rescan').onclick = scan;
+$('btn-rescan').onclick = () => scan(true);
 $('btn-connect').onclick = connect;
 $('inp-pass').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
 $('btn-eye').onclick = () => {

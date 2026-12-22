@@ -54,8 +54,12 @@
   <section class="screen" data-screen="networks">
     <h1>Conectemos tu Brumexa</h1>
     <p>Elegí la red Wi-Fi donde querés que me conecte.</p>
+    <div id="net-scan" class="scanning" hidden>
+      <span class="radar"><i></i><i></i><i></i></span>
+      <span id="net-scan-txt">Buscando redes cerca…</span>
+    </div>
     <ul id="net-list" class="net-list"></ul>
-    <p id="net-status" class="muted center">Buscando redes…</p>
+    <p id="net-status" class="muted center" hidden></p>
     <div class="row">
       <button class="btn ghost" id="btn-rescan">Actualizar redes</button>
       <button class="btn ghost" data-go="manual">Mi red no aparece</button>
