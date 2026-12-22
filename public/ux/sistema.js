@@ -203,7 +203,7 @@ function riesgo(el) {
   const { esc, post, toast, head } = UX;
   const RISKS = [
     { k: 'reiniciar', title: 'Reiniciar Brumexa', sub: 'Se apaga y vuelve en un minuto. Corta la charla si hay una. No borra nada.', cta: 'Reiniciar', yes: 'Sí, reiniciar' },
-    { k: 'bienvenida', title: 'Volver a la bienvenida', sub: 'Borra las redes Wi‑Fi guardadas y la bienvenida empieza de cero. Vas a tener que conectarla de nuevo escaneando su QR con el celu.', cta: 'Volver a empezar', yes: 'Sí, volver a empezar' },
+    { k: 'bienvenida', title: 'Volver a la bienvenida', sub: 'Brumexa se desconecta de tu Wi‑Fi y lo olvida: esta página deja de andar. Para volver, conectate desde el celu a su red de emergencia y pasale el Wi‑Fi de nuevo.', cta: 'Volver a empezar', yes: 'Sí, volver a empezar' },
   ];
   let asking = null;
   // Contenedor propio: el listener muere con la pantalla (el #view sigue).
@@ -233,7 +233,7 @@ function riesgo(el) {
     } else {
       const r = await post('/onboarding/factory-reset').catch((err) => ({ ok: false, error: err.message }));
       if (!r.ok) { m.className = 'msg bad'; m.textContent = r.error || 'No se pudo'; t.disabled = false; return; }
-      m.className = 'msg ok'; m.textContent = `Volviendo a la bienvenida. En unos 30 segundos aparece su red ${r.ap || ''}: escaneá el QR con el celu o decí "Hey Brumexa".`;
+      m.className = 'msg ok'; m.textContent = `Listo. Brumexa se desconecta ahora y esta página va a dejar de responder. En unos 30 segundos conectate desde el celu a la red "${r.ap || 'de Brumexa'}" y entrá a http://10.42.0.1:3000.`;
     }
   });
 }
