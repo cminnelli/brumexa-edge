@@ -401,6 +401,7 @@ app.get('/setup/config', (_req, res) => {
     // Ritmo de los LEDS — ver lib/leds.js (setBreathePeriodMs, setHangoverMs,
     // setOnsetDurationMs, setOffsetDurationMs) para el porqué de cada uno.
     ledBreathePeriodMs: getVal('LED_BREATHE_PERIOD_MS') || '1900',
+    ledIntensity:       getVal('LED_INTENSITY')         || '1',
     ledHangoverMs:      getVal('LED_HANGOVER_MS')       || '600',
     ledOnsetMs:         getVal('LED_ONSET_MS')          || '536',
     ledOffsetMs:        getVal('LED_OFFSET_MS')         || '965',
@@ -561,7 +562,7 @@ app.post('/setup/config', express.json(), async (req, res) => {
   const envFile = path.join(__dirname, '.env');
   const {
     ragApiUrl, deviceId, apiKey, micGain, speakerGain, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
-    ledBreathePeriodMs, ledHangoverMs, ledOnsetMs, ledOffsetMs,
+    ledBreathePeriodMs, ledHangoverMs, ledOnsetMs, ledOffsetMs, ledIntensity,
     alsaMicDevice, alsaSpeakerDevice,
     micGateEnabled, micGateAttenuationDb, micPrerollMs, vadThreshold,
     notificationSoundsEnabled, notificationVolume,
@@ -608,6 +609,7 @@ app.post('/setup/config', express.json(), async (req, res) => {
     if (heartbeatIntervalMs !== undefined) content = setEnvLine(content, 'DEVICE_HEARTBEAT_MS', heartbeatIntervalMs);
     if (brumexaColor  !== undefined) content = setEnvLine(content, 'BRUMEXA_COLOR', brumexaColor);
     if (ledBreathePeriodMs !== undefined) content = setEnvLine(content, 'LED_BREATHE_PERIOD_MS', ledBreathePeriodMs);
+    if (ledIntensity       !== undefined) content = setEnvLine(content, 'LED_INTENSITY',         ledIntensity);
     if (ledHangoverMs      !== undefined) content = setEnvLine(content, 'LED_HANGOVER_MS',       ledHangoverMs);
     if (ledOnsetMs         !== undefined) content = setEnvLine(content, 'LED_ONSET_MS',          ledOnsetMs);
     if (ledOffsetMs        !== undefined) content = setEnvLine(content, 'LED_OFFSET_MS',         ledOffsetMs);
@@ -659,6 +661,7 @@ app.post('/setup/config', express.json(), async (req, res) => {
     }
     if (brumexaColor !== undefined) leds.setDeviceColor(brumexaColor);
     if (ledBreathePeriodMs !== undefined) { const v = parseFloat(ledBreathePeriodMs); if (!isNaN(v)) leds.setBreathePeriodMs(v); }
+    if (ledIntensity       !== undefined) leds.setIntensity(ledIntensity);
     if (ledHangoverMs      !== undefined) { const v = parseFloat(ledHangoverMs);      if (!isNaN(v)) leds.setHangoverMs(v); }
     if (ledOnsetMs         !== undefined) { const v = parseFloat(ledOnsetMs);         if (!isNaN(v)) leds.setOnsetDurationMs(v); }
     if (ledOffsetMs        !== undefined) { const v = parseFloat(ledOffsetMs);        if (!isNaN(v)) leds.setOffsetDurationMs(v); }

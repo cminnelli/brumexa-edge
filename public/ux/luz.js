@@ -29,7 +29,7 @@ UX.view('luz', {
 
     const A = {
       schemes: null, colorKey: 'negro', leds: {}, styleKey: 'clasico', styleList: [], styles: (window.LedStyles && window.LedStyles.STYLES) || {},
-      breatheMs: 1900, state: 'dormida', stateT0: performance.now(), prev: null, blendMs: 500, fromV: 0.3, lastV: 0.3,
+      breatheMs: 1900, intensity: 1, state: 'dormida', stateT0: performance.now(), prev: null, blendMs: 500, fromV: 0.3, lastV: 0.3,
       seqTimer: null, openRole: null, device: false, usedDevice: false, raf: 0, saveT: null, flatT: null,
     };
 
@@ -100,10 +100,15 @@ UX.view('luz', {
       const kk = k * k * k * (k * (k * 6 - 15) + 10);
       if (k >= 1) A.prev = null;
       let maxV = 0;
+      // Intensidad: igual que la tira (dormida baja más suave).
+      const gain = (s) => (s === 'dormida' || s === 'duerme' ? Math.sqrt(A.intensity) : A.intensity);
+      const G = A.prev ? gain(A.prev.state) + (gain(A.state) - gain(A.prev.state)) * kk : gain(A.state);
       ledEls.forEach((e, i) => {
         let p = pixel(A.state, t, i);
         if (A.prev) { const a = pixel(A.prev.state, now - A.prev.t0, i); p = { r: Math.round(a.r + (p.r - a.r) * kk), g: Math.round(a.g + (p.g - a.g) * kk), b: Math.round(a.b + (p.b - a.b) * kk) }; }
-        const v = Math.max(p.r, p.g, p.b) / 255; maxV = Math.max(maxV, v);
+        const raw = Math.max(p.r, p.g, p.b) / 255; maxV = Math.max(maxV, raw);
+        p = { r: Math.round(p.r * G), g: Math.round(p.g * G), b: Math.round(p.b * G) };
+        const v = raw * G;
         e.style.background = css(p);
         e.style.boxShadow = `0 0 ${4 + 18 * v}px ${1 + 4 * v}px rgba(${p.r},${p.g},${p.b},${0.25 + 0.55 * v})`;
       });
@@ -215,6 +220,7 @@ UX.view('luz', {
       ${grp('Estilo y carcasa', card(`
         <div class="row"><span class="lbl">Estilo${info('Cómo se mueve la luz: Respira (suave, toda la tira), Aurora (los colores fluyen como una aurora), Escáner (una línea que va y viene).', 'Estilo')}</span><div id="l-styles"></div></div>
         <div class="row"><span class="lbl">Carcasa&nbsp;<span class="mut" id="l-shell-name"></span>${info('El color de la carcasa de Brumexa. Elige colores de luz que combinen con ella.', 'Carcasa')}</span><div class="swatches" role="group" aria-label="Color de la carcasa" id="l-swatches"></div></div>
+        ${range({ id: 'l-in', label: 'Intensidad', min: 20, max: 100, step: 5, value: 100, fmt: (v) => `${v}%`, infoText: 'Qué tan fuerte se prenden las luces cuando Brumexa está despierta. Dormida baja más suave, para que no desaparezca.' })}
         ${range({ id: 'l-br', label: 'Respiración', min: 600, max: 8000, step: 50, value: 1900, fmt: (v) => `${(v / 1000).toFixed(1)} s`, infoText: 'Qué tan rápido respira la luz cuando Brumexa está dormida. A la izquierda respira más rápido.' })}
       `))}
       ${grp('Color de cada estado', '<div class="card" id="l-roles"></div>')}
@@ -234,6 +240,8 @@ UX.view('luz', {
         const [cfg, schemes, est] = await Promise.all([get('/setup/config'), get('/setup/color-schemes'), get('/diag/leds/estilos').catch(() => ({ styles: [] }))]);
         A.schemes = schemes; A.colorKey = cfg.brumexaColor || schemes.defaultColor || 'negro';
         A.breatheMs = parseFloat(cfg.ledBreathePeriodMs) || 1900;
+        A.intensity = Math.max(0.2, Math.min(1, parseFloat(cfg.ledIntensity) || 1));
+        el.querySelector('#l-in').value = Math.round(A.intensity * 100); el.querySelector('#l-in-v').textContent = `${Math.round(A.intensity * 100)}%`;
         A.styleKey = est.active || 'clasico';
         A.styleList = (est.styles && est.styles.length) ? est.styles : Object.entries(A.styles).map(([key, s]) => ({ key, label: s.label, desc: s.desc }));
         loadLeds(A.colorKey);
@@ -252,6 +260,8 @@ UX.view('luz', {
     el.querySelector('#l-play').addEventListener('click', () => (A.seqTimer ? stopSeq() : playSeq()));
     el.querySelector('#l-states').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) { stopSeq(); setState(b.dataset.k); } });
     wireSwitch(el, 'l-dev', (on) => { A.device = on; if (on) deviceState(A.state); else if (A.usedDevice) post('/diag/leds/set/exit').catch(() => {}); });
+    wireRange(el, 'l-in', (v) => `${v}%`, (v) => { A.intensity = v / 100; return save({ ledIntensity: String(v / 100) }); });
+    el.querySelector('#l-in').addEventListener('input', (e) => { A.intensity = e.target.value / 100; });   // la vista previa, al toque
     wireRange(el, 'l-br', (v) => `${(v / 1000).toFixed(1)} s`, (v) => { A.breatheMs = parseFloat(v); return save({ ledBreathePeriodMs: v }); });
     el.querySelector('#l-swatches').addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-k]'); if (!b || b.dataset.k === A.colorKey) return;
