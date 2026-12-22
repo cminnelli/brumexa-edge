@@ -1991,9 +1991,13 @@ require('./lib/remote-update').onChange(() => deviceHeartbeat.nudge());
 require('./lib/device-health').init({ lkSession, getWifiStatus: getWifiStatusAsync, getNetworkHealth: getWifiNetworkHealth });
 
 // Comandos del agente durante la charla (lib/device-commands.js): volumen,
-// luces y estado. Volumen en % ↔ la misma ganancia del slider de Inicio
-// (0,5×–4×); los cambios se guardan en .env como desde la web.
-const VOL_MIN_GAIN = 0.5, VOL_MAX_GAIN = 4;
+// luces y estado. Volumen en % en escala de decibeles (como oye el oído):
+// 100 % = 4× (el tope del slider de Inicio) y cada 10 % son 3 dB menos, así
+// "al 10 %" se oye bajito de verdad (0,18×). Antes era lineal 0,5×–4×: el
+// volumen de siempre (1×) ya era "14 %" y bajar al 10 % casi no se notaba.
+const VOL_MAX_GAIN = 4, VOL_RANGE_DB = 30;
+const _gainToPct = (g) => Math.round(100 + (20 * Math.log10(Math.max(g, 0.01) / VOL_MAX_GAIN)) / VOL_RANGE_DB * 100);
+const _pctToGain = (p) => Math.round(VOL_MAX_GAIN * Math.pow(10, ((p - 100) / 100) * VOL_RANGE_DB / 20) * 100) / 100;
 function _saveEnv(key, value) {
   const envFile = path.join(__dirname, '.env');
   try {
@@ -2003,9 +2007,9 @@ function _saveEnv(key, value) {
   } catch (e) { console.warn(`[comando] no se pudo guardar ${key}:`, e.message); }
 }
 require('./lib/device-commands').configure({
-  getVolume: () => Math.round((lkSession.getSpeakerGain() - VOL_MIN_GAIN) / (VOL_MAX_GAIN - VOL_MIN_GAIN) * 100),
+  getVolume: () => Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
   setVolume: (p) => {
-    const g = Math.round((VOL_MIN_GAIN + (VOL_MAX_GAIN - VOL_MIN_GAIN) * p / 100) * 10) / 10;
+    const g = _pctToGain(p);
     lkSession.setSpeakerGain(g);
     _saveEnv('SPEAKER_GAIN', g);
   },
@@ -2019,7 +2023,7 @@ require('./lib/device-commands').configure({
       wifi: w.connectedSSID ? { red: w.connectedSSID, señal: w.signal != null ? `${w.signal}%` : null, salud: getWifiNetworkHealth() } : { red: null },
       temperaturaC: tempC,
       encendidaHaceMin: Math.round(require('os').uptime() / 60),
-      volumen: Math.round((lkSession.getSpeakerGain() - VOL_MIN_GAIN) / (VOL_MAX_GAIN - VOL_MIN_GAIN) * 100),
+      volumen: Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
       luces: Math.round(leds.getIntensity() * 100),
     };
   },
