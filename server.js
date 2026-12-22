@@ -1989,6 +1989,41 @@ require('./lib/remote-update').init({
 // Cada cambio de etapa (tomó el pedido, instalando, falló…) sale en un latido ya.
 require('./lib/remote-update').onChange(() => deviceHeartbeat.nudge());
 require('./lib/device-health').init({ lkSession, getWifiStatus: getWifiStatusAsync, getNetworkHealth: getWifiNetworkHealth });
+
+// Comandos del agente durante la charla (lib/device-commands.js): volumen,
+// luces y estado. Volumen en % ↔ la misma ganancia del slider de Inicio
+// (0,5×–4×); los cambios se guardan en .env como desde la web.
+const VOL_MIN_GAIN = 0.5, VOL_MAX_GAIN = 4;
+function _saveEnv(key, value) {
+  const envFile = path.join(__dirname, '.env');
+  try {
+    let content = '';
+    try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
+    require('fs').writeFileSync(envFile, setEnvLine(content, key, value), 'utf8');
+  } catch (e) { console.warn(`[comando] no se pudo guardar ${key}:`, e.message); }
+}
+require('./lib/device-commands').configure({
+  getVolume: () => Math.round((lkSession.getSpeakerGain() - VOL_MIN_GAIN) / (VOL_MAX_GAIN - VOL_MIN_GAIN) * 100),
+  setVolume: (p) => {
+    const g = Math.round((VOL_MIN_GAIN + (VOL_MAX_GAIN - VOL_MIN_GAIN) * p / 100) * 10) / 10;
+    lkSession.setSpeakerGain(g);
+    _saveEnv('SPEAKER_GAIN', g);
+  },
+  getLight: () => Math.round(leds.getIntensity() * 100),
+  setLight: (p) => { leds.setIntensity(p / 100); _saveEnv('LED_INTENSITY', p / 100); },
+  status: async () => {
+    const w = await getWifiStatusAsync().catch(() => ({}));
+    let tempC = null;
+    try { tempC = Math.round(parseInt(require('fs').readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8'), 10) / 1000); } catch {}
+    return {
+      wifi: w.connectedSSID ? { red: w.connectedSSID, señal: w.signal != null ? `${w.signal}%` : null, salud: getWifiNetworkHealth() } : { red: null },
+      temperaturaC: tempC,
+      encendidaHaceMin: Math.round(require('os').uptime() / 60),
+      volumen: Math.round((lkSession.getSpeakerGain() - VOL_MIN_GAIN) / (VOL_MAX_GAIN - VOL_MIN_GAIN) * 100),
+      luces: Math.round(leds.getIntensity() * 100),
+    };
+  },
+});
 setupSystemFixes(app);
 
 // Antes esto dependía de "fuser -k", un binario externo (paquete psmisc)
