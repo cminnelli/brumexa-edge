@@ -355,36 +355,17 @@ if [ "$AUTOSTART" = "s" ] || [ "$AUTOSTART" = "S" ]; then
   ok "PM2 configurado — el server arranca solo al boot"
 fi
 
-# ─── 14. Arranque temprano (scripts/boot.js) ─────────────────────────────────
-# Entre que prende la Pi y que PM2/Node terminan de bootear y llegan a
-# leds.init() dentro de server.js, pasan varios segundos sin ninguna luz. Este
-# servicio systemd corre ANTES que PM2 (DefaultDependencies=no + sysinit.target,
-# ver scripts/brumexa-boot.service) y ejecuta scripts/boot.js — hoy eso prende
-# el cometa cian de "cargando" (mismo leds.connecting() que al conectar a
-# LiveKit) y se apaga solo apenas detecta que server.js ya está escuchando en
-# el puerto, para no pelearse por el mismo GPIO/DMA del NeoPixel. Es un
-# service GENÉRICO a propósito — si el día de mañana hace falta correr algo
-# más temprano en el boot (no LEDs), va adentro de scripts/boot.js, sin tocar
-# este service de nuevo.
+# ─── 14. Arranque temprano: primera luz lo antes posible ─────────────────────
+# Compila scripts/boot-led (C, arranca en milisegundos), instala el servicio
+# brumexa-boot (corre antes que PM2 y suelta la tira apenas server.js escucha)
+# y apaga cloud-init. Todo el detalle en scripts/setup-fastboot.sh.
 echo ""
-info "Instalando servicio de arranque temprano..."
-REPO_DIR="$(pwd)"
-BOOT_UNIT=/etc/systemd/system/brumexa-boot.service
-BOOT_TMP=$(mktemp)
-sed -e "s|/home/brumelab/proyectos/brumexa-edge|${REPO_DIR}|g" \
-    -e "s|^User=brumelab|User=${CURRENT_USER}|" \
-    scripts/brumexa-boot.service > "$BOOT_TMP"
-if cmp -s "$BOOT_TMP" "$BOOT_UNIT"; then
-  ok "Servicio de arranque temprano ya instalado y al día"
+info "Configurando la primera luz del arranque..."
+if sudo bash "$(pwd)/scripts/setup-fastboot.sh"; then
+  ok "Arranque temprano configurado — servicio: brumexa-boot"
 else
-  sudo tee "$BOOT_UNIT" < "$BOOT_TMP" > /dev/null
-  sudo systemctl daemon-reload
+  echo -e "${RED}✘ No se pudo configurar la primera luz — Brumexa prende igual, solo que más tarde${NC}"
 fi
-rm -f "$BOOT_TMP"
-if ! systemctl is-enabled --quiet brumexa-boot.service; then
-  sudo systemctl enable brumexa-boot.service
-fi
-ok "Arranque temprano configurado — servicio: brumexa-boot"
 
 # ─── Resumen ─────────────────────────────────────────────────────────────────
 echo ""
