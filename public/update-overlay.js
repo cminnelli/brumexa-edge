@@ -25,7 +25,7 @@
   const INSTALL_TAU_MS = 45000;
 
   let phase = 'idle';             // idle | running | restarting | done | failed
-  let startVersion = null, info = {}, step = null, stepSince = 0, timer = null, root = null, pill = null;
+  let startVersion = null, startBoot = null, info = {}, step = null, stepSince = 0, timer = null, root = null, pill = null;
 
   const css = `
   #bx-up{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:16px;
@@ -130,6 +130,7 @@
     document.documentElement.style.overflow = '';
     phase = 'idle';
     startVersion = null;
+    startBoot = null;
   }
 
   const short = (h) => (h ? String(h).slice(0, 7) : '');
@@ -220,12 +221,15 @@
     setPill(s.pending);
 
     if (s.active) {
-      if (phase !== 'running') { phase = 'running'; startVersion = startVersion || s.version; }
+      if (phase !== 'running') { phase = 'running'; startVersion = startVersion || s.version; startBoot = startBoot || s.bootId; }
       if (s.step !== step) { step = s.step; stepSince = s.stepAt || Date.now(); }
       info = { ...info, ...s };
       showRunning();
     } else if (phase === 'running' || phase === 'restarting') {
-      if (s.version && startVersion && s.version !== startVersion) {
+      // Volvió con otra versión, o el server se reinició (mismo commit, otro canal).
+      const newVersion = s.version && startVersion && s.version !== startVersion;
+      const rebooted = s.bootId && startBoot && s.bootId !== startBoot;
+      if (newVersion || rebooted || (phase === 'restarting' && !s.failed && !s.cancelled)) {
         phase = 'done';
         info.doneVersion = s.version;
         render(100, '', '');
