@@ -2057,6 +2057,26 @@ app.post('/setup/staff-pin', express.json(), (req, res) => {
   console.log(`[comando] PIN de encargado ${pin ? 'cambiado' : 'borrado'} desde la web`);
   res.json({ ok: true, configured: !!pin });
 });
+// Actuadores (lib/actuators): equipos del local que Brumexa maneja por voz.
+// Sistema › Actuadores los carga; GET devuelve todo (es la red del local,
+// misma confianza que el resto de /setup), el agente solo ve list().
+{
+  const actuators = require('./lib/actuators');
+  app.get('/setup/actuators', (_req, res) => res.json({ actuadores: actuators.store.all(), tipos: actuators.TYPES }));
+  app.post('/setup/actuators', express.json(), (req, res) => {
+    try { res.json({ ok: true, actuador: actuators.store.save(req.body || {}) }); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.delete('/setup/actuators/:id', (req, res) => { actuators.store.remove(req.params.id); res.json({ ok: true }); });
+  // Probar una acción desde la web (sin PIN: quien está acá ya está en la red del local).
+  app.post('/setup/actuators/:id/test', express.json(), async (req, res) => {
+    const a = actuators.store.get(req.params.id);
+    if (!a) return res.status(404).json({ ok: false, error: 'No existe' });
+    const accion = req.body?.accion;
+    if (!actuators.actions(a).includes(accion)) return res.status(400).json({ ok: false, error: 'Acción inválida' });
+    res.json(await actuators.run(a, accion));
+  });
+}
 setupSystemFixes(app);
 
 // Antes esto dependía de "fuser -k", un binario externo (paquete psmisc)
