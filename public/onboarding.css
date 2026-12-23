@@ -22,7 +22,7 @@ body { font: 16px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
 
 /* ── Marca ── */
 .brand { display: flex; align-items: center; gap: 10px; font: 800 20px Manrope, Inter, sans-serif; letter-spacing: -.01em; }
-.brand i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.brand img { width: 28px; height: 28px; display: block; } /* logo de Brumexa (símbolo de barras) */
 
 /* ── Orbe: el mismo de Inicio, sigue la etapa ── */
 .orb-wrap { display: flex; justify-content: center; margin: 14px 0 18px; }

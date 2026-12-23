@@ -41,7 +41,7 @@ a { color: inherit; }
   padding: 18px clamp(16px, 4vw, 40px); max-width: 1200px; margin: 0 auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; font: 800 20px Manrope, Inter, sans-serif; letter-spacing: -.01em; text-decoration: none; }
-.brand i { width: 10px; height: 10px; border-radius: 5px; background: var(--accent); }
+.brand img { width: 28px; height: 28px; display: block; } /* logo de Brumexa (símbolo de barras) */
 .nav { flex: 1 1 440px; display: flex; justify-content: center; min-width: 0; order: 0; }
 .pills { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 999px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .pills::-webkit-scrollbar { display: none; }
