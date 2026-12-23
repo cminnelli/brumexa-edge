@@ -1513,8 +1513,10 @@ function _onWake({ forceOffline } = {}) {
   if (onboarding.onWake()) return;
   if (lkSession.isActive() || questionCapture.isActive()) return;
   const offline = forceOffline || _offlineReason();
+  // Sala pre-conectada (sin agente): se llama al agente, sin armar sala.
+  const pre = !offline && lkSession.isPreconnected();
   // Ventana caliente: la sala y el agente siguen de la charla anterior.
-  const warm = lkSession.isWarm() && lkSession.resume();
+  const warm = !pre && !lkSession.isPreconnected() && lkSession.isWarm() && lkSession.resume();
   if (!warm && offline) return _wakeOffline(offline);
   if (!warm) latencyMarks.mark('startup.wake');
   const micDevice     = getEnvVal('MIC_ALSA_DEVICE')     || 'plughw:0,0';
@@ -1551,8 +1553,49 @@ function _onWake({ forceOffline } = {}) {
   lkSession.setCapturing(true);
   // En caliente el agente ya está: la pregunta va en vivo desde ya.
   if (warm) return _startQuestionStream();
+  if (pre) { _agentConfirmed = false; latencyMarks.mark('startup.sessionStart'); lkSession.summon(); return; }
   startSession({ micDevice, speakerDevice, listenFirst: true }).catch(e => console.warn('[wakeword-gate] startSession:', e.message));
 }
+
+// ─── Sala pre-conectada ─────────────────────────────────────────────────────
+// Sin charla, la Pi queda adentro de una sala sin agente: con "hey brumexa"
+// solo falta llamar al agente (antes había que pedir token + entrar a la sala,
+// 1–6 s). Se arma al arrancar y después de cada charla. PRECONNECT=false la apaga.
+let _preTimer = null;
+let _preBusy = false;
+function _schedulePreconnect(ms = 2000) {
+  if (getEnvVal('PRECONNECT') === 'false' || !DEVICE_CONFIGURED) return;
+  clearTimeout(_preTimer);
+  _preTimer = setTimeout(_preconnect, ms);
+}
+async function _preconnect() {
+  if (_preBusy) return;
+  // Ocupada (charla, ventana caliente, grabando) u otra cosa en curso: al terminar se vuelve a llamar.
+  if (lkSession.isActive() || lkSession.isWarm() || questionCapture.isActive() || lkSession.getStatus().isReconnecting) return;
+  if (onboarding.isActive() || _offlineReason()) return _schedulePreconnect(15000);
+  _preBusy = true;
+  try {
+    const { token, roomName, serverUrl: url } = await _withTimeout(requestRoomToken({ listenFirst: true, preconnect: true }), CONNECT_TIMEOUT_MS, 'Timeout pidiendo token (30s)');
+    lastKnownLivekitUrl = url;
+    // Te llamaron mientras pedía el token: esa charla arranca por su cuenta.
+    if (lkSession.isActive() || lkSession.isWarm() || questionCapture.isActive()) return;
+    await _withTimeout(lkSession.start({
+      token, url, roomName, preconnect: true, listenFirst: true, publishMic: false,
+      micDevice: getEnvVal('MIC_ALSA_DEVICE') || 'plughw:0,0',
+      speakerDevice: getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker',
+    }), CONNECT_TIMEOUT_MS, 'Timeout conectando a LiveKit (30s)');
+    // Renovar la sala cada tanto (el token dura 1 h).
+    clearTimeout(_preTimer);
+    _preTimer = setTimeout(() => { if (lkSession.isPreconnected()) lkSession.stop('preconnect-refresh').catch(() => {}); }, 45 * 60 * 1000);
+  } catch (e) {
+    console.warn('[preconnect] no se pudo pre-conectar:', e.message);
+    if (lkSession.isPreconnected()) await lkSession.stop('preconnect-failed').catch(() => {});
+    _schedulePreconnect(15000);
+  } finally {
+    _preBusy = false;
+  }
+}
+setTimeout(() => _schedulePreconnect(0), 6000);
 wakewordGate.onWake(() => _onWake());
 
 // Para probar la ventana caliente sin esperar el corte por silencio.
@@ -1711,6 +1754,14 @@ lkSession.on('resting', ({ reason }) => {
   try { soundEffects.playSound('livekit_desconectado.wav'); } catch (e) { console.warn('[lk-session-evt] playSound desconectado:', e.message); }
 });
 lkSession.on('disconnected',  d => {
+  // Se cerró la sala pre-conectada (renovación, red, sala nueva encima): sin avisos.
+  if (d.preconnect) {
+    if (typeof d.reason === 'number') { if (d.reason !== 1) lkSession.stop('preconnect-dropped').catch(() => {}); return; }
+    if (!lkSession.isActive()) _schedulePreconnect(3000);
+    return;
+  }
+  // Terminó una charla (o su ventana caliente): volver a pre-conectar.
+  if (!lkSession.getStatus().isReconnecting) _schedulePreconnect(2000);
   // Fin de la ventana caliente (o sala nueva encima): ya se avisó al entrar en reposo.
   if (d.reason === 'warm-timeout' || d.reason === 'restart') { _restingRoom = false; _listenReset(); startMicMonitor(); return; }
   console.log('[lk-session-evt] disconnected:', d.reason);
