@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@livekit/rtc-node": "^0.13.25",
+    "basic-ftp": "^5.3.1",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "livekit-server-sdk": "^2.6.1",
