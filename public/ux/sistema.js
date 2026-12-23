@@ -11,7 +11,6 @@ UX.view('sistema', {
     if (sub === 'equipo') return equipo(el);
     if (sub === 'laboratorio') return window.BxLab(el, tab);
     if (sub === 'riesgo') return riesgo(el);
-    if (sub === 'actuadores') return window.BxActuators(el);
     return main(el);
   },
 });
@@ -53,7 +52,6 @@ function main(el) {
     `) + '<p class="msg" id="pin-msg" role="status"></p>')}
     ${grp('Más', card(`
       ${linkRow('#/sistema/equipo', 'Estado del equipo', 'Wi‑Fi, temperatura, memoria, disco, arreglos')}
-      ${linkRow('#/sistema/actuadores', 'Actuadores', 'Equipos del local que maneja por voz: luces, impresoras, enchufes')}
       ${linkRow('#/sistema/laboratorio', 'Laboratorio', 'Registros, terminal, procesos, grabaciones, actualizar a mano')}
       ${linkRow('#/sistema/riesgo', 'Zona de riesgo', 'Reiniciar, volver a la bienvenida', '', 'danger')}
     `))}`;
