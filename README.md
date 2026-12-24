@@ -171,8 +171,8 @@ Ver `.env.example` para la lista completa (ganancias, umbrales). Las imprescindi
 
 | Variable | Descripción |
 |---|---|
-| `RAG_API_URL` | URL de `brumexa-rag-api-v2`. Se cambia con el switch **Local / Hosteado** del panel (Conexión) |
-| `HOSTED_API_URL` / `HOSTED_ADMIN_URL` | Opcionales: servidor y admin del botón **Hosteado** (por defecto, Render y Vercel) |
+| `RAG_API_URL` | URL de `brumexa-rag-api-v2`. Se elige en el panel (Conexión), entre las conexiones guardadas |
+| `CREDS_PRESET_1..10_*` | Las conexiones guardadas (las maneja el panel) |
 | `BRUMEXA_DEVICE_ID` | ID del dispositivo (dado de alta en `brumexa-admin-v2`) |
 | `BRUMEXA_API_KEY` | API key del dispositivo |
 | `PORT` | Puerto del servidor (default 3000) |

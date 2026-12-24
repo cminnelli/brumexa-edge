@@ -2,13 +2,13 @@
 
 (function () {
 
-// Conexión: cuenta (servidor y entornos), Wi‑Fi, red de emergencia y aviso al admin.
+// Conexión: conexiones guardadas (servidor + equipo), Wi‑Fi, red de emergencia y aviso al admin.
 // La clave del equipo nunca se muestra: solo se reemplaza.
 UX.view('conexion', {
   title: 'Conexión',
-  mount(el, [sub]) {
+  mount(el, [sub, arg]) {
     const SUBS = { cuenta, wifi, emergencia, aviso };
-    if (SUBS[sub]) return SUBS[sub](el);
+    if (SUBS[sub]) return SUBS[sub](el, arg);
     return main(el);
   },
 });
@@ -19,173 +19,131 @@ const sigWord = (s) => (s == null ? '' : s >= 67 ? 'Buena' : s >= 34 ? 'Media' :
 
 function main(el) {
   const { esc, get, linkRow, head } = UX;
-  el.innerHTML = `${head('Conexión')}<div id="c-env"></div><div class="card" id="c-list"></div>`;
+  el.innerHTML = `${head('Conexión')}<div id="c-conns"></div><div class="card" id="c-list"></div>`;
   const list = el.querySelector('#c-list');
   const paint = (v = {}) => {
     list.innerHTML = `
-      ${linkRow('#/conexion/cuenta', 'Cuenta', v.cuentaSub || 'A qué servidor se conecta', esc(v.cuenta ?? '…'))}
       ${linkRow('#/conexion/wifi', 'Wi‑Fi', v.wifiSub || 'La red de tu casa o negocio', esc(v.wifi ?? '…'))}
       ${linkRow('#/conexion/emergencia', 'Red de emergencia', v.apSub || 'Se prende sola si se queda sin Wi‑Fi', esc(v.ap ?? '…'))}
       ${linkRow('#/conexion/aviso', 'Aviso al admin', 'Para que el panel sepa que está en línea', esc(v.hb ?? '…'))}`;
   };
   paint();
-  const load = () => Promise.all([get('/setup/config'), get('/setup/creds-presets').catch(() => ({ presets: [] })), get('/wifi/status').catch(() => null)]).then(([c, pr, w]) => {
-    const env = (pr.presets || []).find((p) => p.name && p.ragApiUrl === c.ragApiUrl && p.deviceId === c.deviceId && p.apiKey === c.apiKey);
-    paint({
-      cuenta: env ? env.name : 'Sin entorno', cuentaSub: c.deviceId || 'Sin equipo configurado',
-      wifi: w?.connectedSSID || '—', wifiSub: w?.connectedSSID ? `Señal ${sigWord(w.signal).toLowerCase() || '—'}` : w?.apActive ? 'Red de emergencia prendida' : 'Sin red',
-      ap: c.apSsid || w?.apSsid || '', apSub: w?.apActive ? 'Prendida ahora' : null,
-      hb: `Cada ${Math.round((parseInt(c.heartbeatIntervalMs, 10) || 30000) / 1000)} s`,
-    });
-  }).catch((e) => UX.toast(e.message, true));
-  load();
-  envSwitch(el.querySelector('#c-env'), load);
+  Promise.all([get('/setup/config'), get('/wifi/status').catch(() => null)]).then(([c, w]) => paint({
+    wifi: w?.connectedSSID || '—', wifiSub: w?.connectedSSID ? `Señal ${sigWord(w.signal).toLowerCase() || '—'}` : w?.apActive ? 'Red de emergencia prendida' : 'Sin red',
+    ap: c.apSsid || w?.apSsid || '', apSub: w?.apActive ? 'Prendida ahora' : null,
+    hb: `Cada ${Math.round((parseInt(c.heartbeatIntervalMs, 10) || 30000) / 1000)} s`,
+  })).catch((e) => UX.toast(e.message, true));
+  connections(el.querySelector('#c-conns'));
 }
 
-// Switch grande Local / Hosteado. El server prueba antes de cambiar: si falla,
-// Brumexa sigue conectada donde estaba (ver lib/environments.js).
-function envSwitch(box, onChange) {
-  const { esc, get, post } = UX;
-  const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5Z"/></svg>';
-  const PC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/></svg>';
-  const OPTS = [['local', 'Local', 'Esta compu, para probar', PC], ['hosted', 'Hosteado', 'Internet, el de todos los días', CLOUD]];
-  let st = null, going = null, text = '', bad = false;
-  const short = (u) => String(u || '').replace(/^https?:\/\//, '');
+const NO_ANSWER = 'Brumexa no responde. Probá de nuevo.';
+const SLOW = 'Conectando… Si el servidor estaba dormido, puede tardar hasta un minuto.';
+// Pedido a /setup/connections que siempre vuelve con { ok, error }.
+const ask = (url, body) => UX.post(url, body).catch(() => ({ ok: false, error: NO_ANSWER }));
 
+// Lista de conexiones guardadas: se toca una y Brumexa pasa a usar esa. El
+// server prueba antes de cambiar (ver lib/connections.js).
+function connections(box) {
+  const { esc, get, grp } = UX;
+  let data = null, going = null, text = '', bad = false;
+
+  const row = (c) => `<div class="row conn">
+      <button type="button" class="conn-pick" role="radio" aria-checked="${c.active ? 'true' : 'false'}" data-slot="${c.slot}"${going ? ' disabled' : ''}>
+        <span class="conn-dot"></span><span class="stack"><span>${esc(c.name)}</span><span>${going === c.slot ? 'Conectando…' : esc(c.url.replace(/^https?:\/\//, '') || 'Sin servidor')}</span></span>
+      </button>
+      <a class="btn sm" href="#/conexion/cuenta/${c.slot || 'actual'}" aria-label="Editar ${esc(c.name)}">Editar</a></div>`;
   function paint() {
-    const on = st?.active;
-    box.innerHTML = `<div class="env" role="group" aria-label="A qué servidor se conecta Brumexa">${OPTS.map(([k, name, sub, ico]) => `
-        <button type="button" data-env="${k}" aria-pressed="${on === k}"${going || !st ? ' disabled' : ''}${going === k ? ' data-going' : ''}>
-          <span class="env-ico">${ico}</span><span class="env-n">${name}</span><span class="env-s">${going === k ? 'Conectando…' : sub}</span>
-        </button>`).join('')}</div>
-      <p class="env-now">${!st ? '' : `Conectada a <span class="mono">${esc(short(st.current) || '—')}</span>${on === 'other' ? ' (otro servidor)' : ` · <a href="${esc(st[on].adminUrl)}" target="_blank" rel="noopener">Abrir el admin</a>`}`}</p>
-      <p class="msg ${bad ? 'bad' : 'ok'}" role="status">${esc(text)}</p>`;
+    const rows = !data ? [] : [...(data.current.saved || !data.current.url ? [] : [{ slot: 0, name: data.current.suggestedName, url: data.current.url, active: true }]), ...data.connections];
+    box.innerHTML = grp('Se conecta a', `<div class="card"><div role="radiogroup" aria-label="Conexión en uso">${data ? rows.map(row).join('') : '<div class="row"><span class="mut">…</span></div>'}</div>
+        <a class="row link" href="#/conexion/cuenta/nueva"><span class="stack"><span>+ Agregar conexión</span></span></a></div>
+      <p class="msg conn-msg ${bad ? 'bad' : 'ok'}" role="status">${esc(text)}</p>`);
   }
+  const load = () => get('/setup/connections').then((d) => { data = d; });
+
   box.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-env]'); if (!b || going) return;
-    going = b.dataset.env; bad = false;
-    text = going === 'hosted' ? 'Si el servidor estaba dormido, puede tardar hasta un minuto.' : '';
+    const b = e.target.closest('.conn-pick'); if (!b || going || b.getAttribute('aria-checked') === 'true') return;
+    going = Number(b.dataset.slot); bad = false; text = SLOW; paint();
+    const name = data.connections.find((c) => c.slot === going)?.name;
+    const r = await ask('/setup/connections/use', { slot: going });
+    bad = !r.ok; text = r.ok ? `Listo: ahora usa "${name}".` : r.error || 'No se pudo cambiar';
+    going = null;
+    await load().catch(() => {});
     paint();
-    let r; try { r = await post('/setup/environment', { target: going }); } catch { r = { ok: false, error: 'Brumexa no responde. Probá de nuevo.' }; }
-    if (r.ok) { st = r; text = `Listo: Brumexa usa el servidor ${going === 'hosted' ? 'hosteado' : 'local'}.`; onChange(); }
-    else { bad = true; text = r.error || 'No se pudo cambiar'; }
-    going = null; paint();
   });
   paint();
-  get('/setup/environment').then((s) => { st = s; paint(); }).catch(() => { bad = true; text = 'No se pudo leer a qué servidor está conectada.'; paint(); });
+  load().then(paint).catch(() => { bad = true; text = 'No se pudieron leer las conexiones.'; paint(); });
 }
 
-function cuenta(el) {
-  const { esc, get, post, save, toast, info, grp, card, seg, wireSeg, head } = UX;
-  el.innerHTML = `
-    ${head('Cuenta', 'A qué servidor se conecta Brumexa y con qué nombre se presenta.', ['conexion', 'Conexión'])}
-    ${grp('Entorno', card(`
-      <div class="row"><span class="lbl">Se conecta a${info('Cada entorno guarda servidor, nombre y clave. Tocá uno para conectarte con ese. Producción es el de todos los días; Local es uno en tu red, para pruebas.', 'el entorno')}</span><div id="a-envs" class="mut" style="font-size:14px">…</div></div>
-    `))}
-    ${grp('Datos de conexión', card(`
-      <div class="row"><label for="a-url" style="font-size:15px">Servidor</label><input id="a-url" class="inp mono" type="text" spellcheck="false" autocomplete="off" placeholder="http://servidor:4000"></div>
-      <div class="row"><label for="a-id" style="font-size:15px">Nombre del equipo</label><input id="a-id" class="inp" type="text" spellcheck="false" autocomplete="off"></div>
-      <div class="row"><span class="lbl">Clave del equipo${info('Con esta clave Brumexa se presenta ante el servidor. Nunca se muestra; si la cambiás, cambiala también en el panel de admin. Empieza con "brx_" y tiene 68 caracteres.', 'la clave del equipo')}</span>
-        <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end"><span class="mut" id="a-key-st" style="font-size:14px">…</span><button type="button" class="btn sm" id="a-key-btn">Cambiar</button></span>
-        <input id="a-key" class="inp mono" type="password" spellcheck="false" autocomplete="off" placeholder="brx_…" hidden style="flex-basis:100%;width:100%"></div>
-    `))}
-    <div class="btns"><button type="button" class="btn pri" id="a-save">Guardar y conectar</button><button type="button" class="btn" id="a-test">Probar conexión</button></div>
-    <p class="msg" id="a-msg" role="status"></p>
-    ${grp('Entornos guardados', card(`
-      <div class="row"><label for="a-name" style="font-size:15px">Guardar estos datos como</label><span style="display:flex;gap:8px;flex-wrap:wrap"><input id="a-name" class="inp" type="text" placeholder="Ej. Local" maxlength="24" style="width:min(180px,100%)"><button type="button" class="btn sm" id="a-env-save">Guardar entorno</button></span></div>
-      <div class="row" id="a-del-row" hidden><span class="lbl" id="a-del-lbl"></span><button type="button" class="btn sm out-red" id="a-del">Borrar</button></div>
-    `))}`;
+// Alta y edición de una conexión: #/conexion/cuenta/nueva, /N (guardada) o
+// /actual (la que está en uso; también #/conexion/cuenta a secas).
+function cuenta(el, which = 'actual') {
+  const { esc, get, post, toast, info, grp, card, head } = UX;
+  const isNew = which === 'nueva';
+  el.innerHTML = head(isNew ? 'Nueva conexión' : 'Editar conexión', 'A qué servidor se conecta Brumexa y con qué nombre se presenta.', ['conexion', 'Conexión']);
+  const body = document.createElement('div'); body.className = 'grp'; body.style.gap = '24px'; el.appendChild(body);
 
-  let cfg = null, presets = [], selected = null, keyEdit = false, delAsk = false;
-  const $ = (s) => el.querySelector(s);
-  const same = (a, b) => a.ragApiUrl === b.ragApiUrl && a.deviceId === b.deviceId && a.apiKey === b.apiKey;
-  const filled = () => presets.filter((p) => p.name || p.ragApiUrl || p.deviceId || p.apiKey);
-  const inUse = () => ({ ragApiUrl: cfg.ragApiUrl || '', deviceId: cfg.deviceId || '', apiKey: cfg.apiKey || '' });
-  const msg = (t, bad) => { const m = $('#a-msg'); m.textContent = t; m.className = `msg ${bad ? 'bad' : 'ok'}`; };
-  function checkKey(k) { if (k && !/^brx_[0-9a-f]{64}$/i.test(k)) throw new Error(`La clave parece incompleta: tiene ${k.length} caracteres y deberían ser 68 (empieza con "brx_")`); }
-  function fields() {
-    const key = keyEdit && $('#a-key').value.trim() ? $('#a-key').value.trim() : (selected?.apiKey ?? cfg.apiKey ?? '');
-    return { ragApiUrl: $('#a-url').value.trim(), deviceId: $('#a-id').value.trim(), apiKey: key };
-  }
-  function show(v) {
-    $('#a-url').value = v.ragApiUrl || ''; $('#a-id').value = v.deviceId || '';
-    keyEdit = false; $('#a-key').hidden = true; $('#a-key').value = ''; $('#a-key-btn').textContent = 'Cambiar';
-    $('#a-key-st').textContent = v.apiKey ? 'Guardada' : 'Sin clave';
-  }
-  function renderEnvs() {
-    const list = filled(), active = list.find((p) => same(p, inUse()));
-    selected = active || null;
-    $('#a-envs').innerHTML = list.length
-      ? seg('a-seg', list.map((p) => [p.slot, p.name || '(sin nombre)']), active ? active.slot : '', 'Entorno')
-      : 'Todavía no hay entornos guardados';
-    if (list.length) wireSeg(el, 'a-seg', (slot) => use(presets.find((p) => String(p.slot) === slot)));
-    $('#a-del-row').hidden = !active;
-    if (active) { $('#a-del-lbl').textContent = `Entorno "${active.name}"`; $('#a-name').value = active.name; }
-  }
-  async function use(p) {
-    try {
-      if (!p.ragApiUrl || !p.deviceId || !p.apiKey) throw new Error('A ese entorno le faltan datos');
-      const r = await post('/setup/config', { ragApiUrl: p.ragApiUrl, deviceId: p.deviceId, apiKey: p.apiKey });
-      if (!r.ok) throw new Error(r.error);
-      Object.assign(cfg, { ragApiUrl: p.ragApiUrl, deviceId: p.deviceId, apiKey: p.apiKey });
-      show(p); renderEnvs(); msg(`Conectada con "${p.name}". Tocá "Probar conexión" para confirmar.`);
-    } catch (e) { msg(e.message, true); renderEnvs(); }
-  }
+  get('/setup/connections').then((data) => {
+    const cur = data.current;
+    let slot = isNew ? null : which === 'actual' ? data.connections.find((c) => c.active)?.slot ?? null : Number(which);
+    const conn = slot ? data.connections.find((c) => c.slot === slot) : null;
+    if (slot && !conn) { body.innerHTML = '<p class="msg bad">Esa conexión ya no existe.</p>'; return; }
+    const v = conn || (isNew ? { name: '', url: '', deviceId: cur.deviceId, hasKey: false } : { name: cur.suggestedName, url: cur.url, deviceId: cur.deviceId, hasKey: cur.hasKey });
+    const inUse = isNew ? false : conn ? conn.active : true;
 
-  (async () => {
-    try {
-      [cfg, { presets }] = await Promise.all([get('/setup/config'), get('/setup/creds-presets')]);
-      show(inUse()); renderEnvs();
-    } catch (e) { msg(`No se pudo cargar: ${e.message}`, true); }
-  })();
+    body.innerHTML = `${card(`
+      <div class="row"><label for="a-name" style="font-size:15px">Nombre</label><input id="a-name" class="inp" type="text" maxlength="24" autocomplete="off" placeholder="Ej. Hosteado" value="${esc(v.name)}"></div>
+      <div class="row"><label for="a-url" style="font-size:15px">Servidor</label><input id="a-url" class="inp mono conn-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://servidor" value="${esc(v.url)}">
+        ${data.thisComputer ? `<span class="conn-hint">¿Corre en esta compu? <button type="button" class="textlink" id="a-here">Usar ${esc(data.thisComputer.replace('http://', ''))}</button></span>` : ''}</div>
+      <div class="row"><label for="a-id" style="font-size:15px">Nombre del equipo</label><input id="a-id" class="inp" type="text" spellcheck="false" autocomplete="off" value="${esc(v.deviceId)}"></div>
+      <div class="row"><span class="lbl"><label for="a-key">Clave del equipo</label>${info('Se genera en el admin de ese servidor: Dispositivos → tu equipo → Credenciales y provisión. Cada servidor tiene la suya. Empieza con "brx_" y tiene 68 caracteres. Una vez guardada, no se muestra más.', 'la clave del equipo')}</span>
+        <input id="a-key" class="inp mono" type="password" spellcheck="false" autocomplete="off" placeholder="${v.hasKey ? 'Guardada (sin cambios)' : 'brx_…'}"></div>`)}
+      <div class="btns">${inUse
+        ? '<button type="button" class="btn pri" id="a-save">Guardar</button><button type="button" class="btn" id="a-test">Probar conexión</button>'
+        : '<button type="button" class="btn pri" id="a-connect">Guardar y usar esta</button><button type="button" class="btn" id="a-save">Solo guardar</button>'}
+        ${conn && !inUse ? '<button type="button" class="btn out-red" id="a-del">Borrar</button>' : ''}</div>
+      <p class="msg" id="a-msg" role="status"></p>`;
 
-  $('#a-key-btn').addEventListener('click', () => {
-    keyEdit = !keyEdit; $('#a-key').hidden = !keyEdit; $('#a-key-btn').textContent = keyEdit ? 'Dejar la de antes' : 'Cambiar';
-    if (keyEdit) $('#a-key').focus(); else $('#a-key').value = '';
-  });
-  $('#a-save').addEventListener('click', async (e) => {
-    const b = e.currentTarget; b.disabled = true;
-    try {
-      const v = fields();
-      if (!v.ragApiUrl || !v.deviceId || !v.apiKey) throw new Error('Faltan datos: servidor, nombre del equipo y clave');
-      checkKey(v.apiKey);
-      const r = await post('/setup/config', v); if (!r.ok) throw new Error(r.error);
-      // Si estaba en un entorno, ese entorno queda con los datos nuevos.
-      if (selected) { const res = await post('/setup/creds-presets', { slot: selected.slot, name: selected.name, ...v }); if (res.ok) Object.assign(selected, v); }
-      Object.assign(cfg, v); show(v); renderEnvs(); msg('Guardado. Tocá "Probar conexión" para confirmar.');
-    } catch (err) { msg(err.message, true); }
-    b.disabled = false;
-  });
-  $('#a-test').addEventListener('click', async (e) => {
-    const b = e.currentTarget; b.disabled = true; b.textContent = 'Probando…';
-    try {
-      const auth = await post('/configuracion/force-auth'); if (!auth.ok) throw new Error(auth.error || 'Falló la autenticación');
-      const tok = await post('/configuracion/force-token'); if (!tok.ok) throw new Error(tok.error || 'Falló el permiso para la sala de voz');
-      msg(`Conectada${auth.status?.businessId ? ` · negocio ${auth.status.businessId}` : ''}`);
-    } catch (err) { msg(err.message, true); }
-    b.disabled = false; b.textContent = 'Probar conexión';
-  });
-  $('#a-env-save').addEventListener('click', async () => {
-    try {
-      const name = $('#a-name').value.trim(); if (!name) throw new Error('Ponele un nombre (ej. "Local")');
-      const v = fields(); checkKey(v.apiKey);
-      const slot = (presets.find((p) => p.name === name) || selected || presets.find((p) => !(p.name || p.ragApiUrl || p.deviceId || p.apiKey)))?.slot;
-      if (!slot) throw new Error('Ya hay 3 entornos guardados: borrá uno primero');
-      const r = await post('/setup/creds-presets', { slot, name, ...v }); if (!r.ok) throw new Error(r.error);
-      Object.assign(presets.find((p) => p.slot === slot), { name, ...v });
-      renderEnvs(); msg(`Entorno "${name}" guardado`);
-    } catch (e) { msg(e.message, true); }
-  });
-  $('#a-del').addEventListener('click', async () => {
-    if (!selected) return;
-    if (!delAsk) { delAsk = true; $('#a-del').textContent = '¿Seguro? Tocá de nuevo'; setTimeout(() => { delAsk = false; $('#a-del').textContent = 'Borrar'; }, 4000); return; }
-    delAsk = false;
-    const name = selected.name;
-    const r = await post('/setup/creds-presets', { slot: selected.slot, name: '', ragApiUrl: '', deviceId: '', apiKey: '' });
-    if (!r.ok) return msg(r.error || 'No se pudo borrar', true);
-    Object.assign(selected, { name: '', ragApiUrl: '', deviceId: '', apiKey: '' });
-    $('#a-name').value = ''; $('#a-del').textContent = 'Borrar'; renderEnvs(); msg(`"${name}" borrado (la conexión en uso no cambia)`);
-  });
+    const $ = (s) => body.querySelector(s);
+    const msg = (t, bad) => { const m = $('#a-msg'); m.textContent = t; m.className = `msg ${bad ? 'bad' : 'ok'}`; };
+    const lock = (on) => body.querySelectorAll('button, input').forEach((x) => { x.disabled = on; });
+    // Si mientras tanto te fuiste a otra pantalla, no te trae de vuelta.
+    const done = (t) => { toast(t); if (el.isConnected) location.hash = '#/conexion'; };
+
+    async function save(connect) {
+      lock(true); msg(connect || inUse ? SLOW : '');
+      try {
+        const name = $('#a-name').value.trim();
+        const r = await ask('/setup/connections', { slot, fromCurrent: inUse && !slot, name, url: $('#a-url').value.trim(), deviceId: $('#a-id').value.trim(), apiKey: $('#a-key').value.trim() });
+        if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
+        slot = r.slot;   // si después no conecta, reintentar no crea otra
+        if (connect) {
+          const u = await ask('/setup/connections/use', { slot });
+          if (!u.ok) throw new Error(`Quedó guardada, pero no se pudo conectar. ${u.error || ''}`);
+        }
+        done(connect ? `Ahora usa "${name}"` : `"${name}" guardada`);
+      } catch (e) { msg(e.message, true); }
+      lock(false);
+    }
+    $('#a-save').addEventListener('click', () => save(false));
+    $('#a-connect')?.addEventListener('click', () => save(true));
+    $('#a-here')?.addEventListener('click', () => { $('#a-url').value = data.thisComputer; });
+    $('#a-test')?.addEventListener('click', async () => {
+      lock(true); msg(SLOW);
+      try {
+        const auth = await post('/configuracion/force-auth'); if (!auth.ok) throw new Error(auth.error || 'Falló la autenticación');
+        const tok = await post('/configuracion/force-token'); if (!tok.ok) throw new Error(tok.error || 'Falló el permiso para la sala de voz');
+        msg('Conectada: el servidor y la sala de voz responden.');
+      } catch (e) { msg(e instanceof TypeError ? NO_ANSWER : e.message, true); }
+      lock(false);
+    });
+    let sure = false;
+    $('#a-del')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      if (!sure) { sure = true; b.textContent = '¿Seguro? Tocá de nuevo'; setTimeout(() => { sure = false; b.textContent = 'Borrar'; }, 4000); return; }
+      const r = await ask('/setup/connections/remove', { slot });
+      if (r.ok) done(`"${v.name}" borrada`); else msg(r.error || 'No se pudo borrar', true);
+    });
+  }).catch(() => { body.innerHTML = '<p class="msg bad">No se pudieron leer las conexiones.</p>'; });
 }
 
 function wifi(el) {

@@ -145,7 +145,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
-const { createEnvironments }                             = require('./lib/environments');
+const { createConnections }                              = require('./lib/connections');
 const businessData                                       = require('./lib/business-data');
 const voicePrompts                                       = require('./lib/voice-prompts');
 const agentLevel                                         = require('./lib/agent-level');
@@ -457,54 +457,6 @@ app.post('/setup/custom-colors', express.json(), (req, res) => {
   }
 });
 
-// ─── Entornos de la cuenta — hasta 3 sets guardados (ej. "Producción"/"Local")
-// para cambiar con un toque sin volver a tipear servidor/ID/clave. Guardar
-// un entorno NO lo aplica: eso lo hace el panel con POST /setup/config
-// ("Usar este"). 3 slots fijos en el .env (CREDS_PRESET_1/2/3_*).
-const CREDS_PRESET_SLOTS = 3;
-
-app.get('/setup/creds-presets', (_req, res) => {
-  const envFile = path.join(__dirname, '.env');
-  let content = '';
-  try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
-  const getVal = (key) => {
-    const m = content.match(new RegExp(`^${key}=(.*)$`, 'm'));
-    return m ? m[1].trim() : '';
-  };
-  const presets = [];
-  for (let slot = 1; slot <= CREDS_PRESET_SLOTS; slot++) {
-    presets.push({
-      slot,
-      name:      getVal(`CREDS_PRESET_${slot}_NAME`),
-      ragApiUrl: getVal(`CREDS_PRESET_${slot}_URL`),
-      deviceId:  getVal(`CREDS_PRESET_${slot}_DEVICE`),
-      apiKey:    getVal(`CREDS_PRESET_${slot}_KEY`),
-    });
-  }
-  res.json({ presets });
-});
-
-app.post('/setup/creds-presets', express.json(), (req, res) => {
-  const { slot, name, ragApiUrl, deviceId, apiKey } = req.body || {};
-  const slotNum = parseInt(slot, 10);
-  if (!(slotNum >= 1 && slotNum <= CREDS_PRESET_SLOTS)) {
-    return res.status(400).json({ ok: false, error: `slot inválido (1-${CREDS_PRESET_SLOTS})` });
-  }
-  const envFile = path.join(__dirname, '.env');
-  let content = '';
-  try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
-  content = setEnvLine(content, `CREDS_PRESET_${slotNum}_NAME`,   name      || '');
-  content = setEnvLine(content, `CREDS_PRESET_${slotNum}_URL`,    ragApiUrl || '');
-  content = setEnvLine(content, `CREDS_PRESET_${slotNum}_DEVICE`, deviceId  || '');
-  content = setEnvLine(content, `CREDS_PRESET_${slotNum}_KEY`,    apiKey    || '');
-  try {
-    require('fs').writeFileSync(envFile, content, 'utf8');
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
 // Cambia de servidor/equipo en caliente.
 function _useCredentials({ ragApiUrl, deviceId, apiKey }) {
   ragAuth.setCredentials({ ragApiUrl, deviceId, apiKey });
@@ -516,27 +468,32 @@ function _useCredentials({ ragApiUrl, deviceId, apiKey }) {
   if (lkSession.isWarm()) lkSession.stop('restart').catch(() => {});
 }
 
-// ─── Switch Local / Hosteado (Conexión) — ver lib/environments.js ───────────
+// ─── Conexiones guardadas (Conexión) — ver lib/connections.js ───────────────
 // OJO: como el resto de /setup, no pide clave. Cuando se protejan esas rutas,
 // proteger también estas.
-const environments = createEnvironments({
+const connections = createConnections({
   getVal: (key) => getEnvVal(key) || '',
-  apply: async (vars) => {
+  write: (vars) => {
     const envFile = path.join(__dirname, '.env');
     let content = '';
     try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
     for (const [k, v] of Object.entries(vars)) content = setEnvLine(content, k, v);
     require('fs').writeFileSync(envFile, content, 'utf8');
-    _useCredentials({ ragApiUrl: vars.RAG_API_URL, deviceId: vars.BRUMEXA_DEVICE_ID, apiKey: vars.BRUMEXA_API_KEY });
-    console.log(`[entorno] ahora se conecta a ${vars.RAG_API_URL}`);
+  },
+  connect: (c) => {
+    _useCredentials({ ragApiUrl: c.url, deviceId: c.deviceId, apiKey: c.apiKey });
+    console.log(`[conexion] ahora se conecta a ${c.url} como "${c.deviceId}"`);
   },
 });
-app.get('/setup/environment', (req, res) => res.json(environments.status(req.socket.remoteAddress)));
-app.post('/setup/environment', express.json(), async (req, res) => {
-  if (lkSession.isActive()) return res.status(409).json({ ok: false, error: 'Hay una charla en curso: probá cuando termine.' });
-  try { res.json(await environments.switchTo(req.body?.target, req.socket.remoteAddress)); }
+const _connectionRoute = (fn) => async (req, res) => {
+  try { res.json({ ok: true, ...(await fn(req.body || {}, req.socket.remoteAddress)) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.message }); }
-});
+};
+const _noTalk = () => { if (lkSession.isActive()) throw new Error('Hay una charla en curso: probá cuando termine.'); };
+app.get('/setup/connections', (req, res) => res.json(connections.list(req.socket.remoteAddress)));
+app.post('/setup/connections', express.json(), _connectionRoute((b, ip) => { _noTalk(); return connections.save(b, ip); }));
+app.post('/setup/connections/use', express.json(), _connectionRoute((b, ip) => { _noTalk(); return connections.use(b.slot, ip); }));
+app.post('/setup/connections/remove', express.json(), _connectionRoute((b) => connections.remove(b.slot)));
 
 // Escribe/reemplaza una línea KEY=value en el contenido de un .env — usado
 // por /setup/config (todos los campos, reinicia) y /setup/config/live (solo
