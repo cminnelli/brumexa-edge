@@ -4,7 +4,7 @@
   --chip: #E8E8ED; --sel: #FFFFFF; --idle: #D2D2D7; --knob: #FFFFFF;
   --ok: #30B15C; --warn: #C27C0E; --red: #D70015; --accent: #8B7CF0; --accent2: #C9C1F8;
   --stage: #F5F5F7;
-  --orb-bg: radial-gradient(circle at 40% 35%, #ffffff 0%, #EEEAFE 40%, rgba(205,196,250,.35) 62%, rgba(245,245,247,0) 72%);
+  --orb-bg: radial-gradient(circle, rgba(170,155,250,.30) 0%, rgba(170,155,250,0) 68%);
   --sel-shadow: 0 1px 3px rgba(0,0,0,.12);
   /* Alias para update-overlay.js */
   --surface: var(--card); --text: var(--ink); --muted: var(--mut);
@@ -15,7 +15,7 @@ html[data-theme="dark"] {
   --chip: #1E1A30; --sel: #2E2948; --idle: #3A3452; --knob: #EDEAF6;
   --ok: #32D583; --warn: #F5B544; --red: #FF7A7A; --accent: #A78BFA; --accent2: #C4B5FD;
   --stage: #0F0D18;
-  --orb-bg: radial-gradient(circle at 40% 35%, #2A2442 0%, #1A1630 42%, rgba(167,139,250,.14) 62%, rgba(0,0,0,0) 72%);
+  --orb-bg: radial-gradient(circle, rgba(124,98,240,.20) 0%, rgba(124,98,240,0) 68%);
   --sel-shadow: none;
   color-scheme: dark;
 }
@@ -152,8 +152,8 @@ select.inp { padding-right: 8px; }
 
 /* ── Inicio ── */
 .hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-top: clamp(4px, 2vw, 20px); }
-.orb { position: relative; width: clamp(220px, 36vw, 320px); aspect-ratio: 1/1; }
-.orb::before { content: ""; position: absolute; inset: 22%; border-radius: 50%; background: var(--orb-bg); }
+.orb { position: relative; width: clamp(270px, 40vw, 420px); aspect-ratio: 1/1; }
+.orb::before { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: var(--orb-bg); }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero .tag { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 .hero h1 { margin: 0; font: 800 clamp(32px, 5vw, 50px)/1.08 Manrope, Inter, sans-serif; letter-spacing: -.02em; }
