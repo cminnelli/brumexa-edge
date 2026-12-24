@@ -145,6 +145,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
+const { createEnvironments }                             = require('./lib/environments');
 const businessData                                       = require('./lib/business-data');
 const voicePrompts                                       = require('./lib/voice-prompts');
 const agentLevel                                         = require('./lib/agent-level');
@@ -504,6 +505,39 @@ app.post('/setup/creds-presets', express.json(), (req, res) => {
   }
 });
 
+// Cambia de servidor/equipo en caliente.
+function _useCredentials({ ragApiUrl, deviceId, apiKey }) {
+  ragAuth.setCredentials({ ragApiUrl, deviceId, apiKey });
+  setTokenCredentials({ ragApiUrl, deviceId });
+  // Otro negocio/dispositivo → otro agente y otro saludo: bajarlo ya.
+  setTimeout(() => localGreeting.refresh(), 2000);
+  // La sala en reposo (pre-conectada o de la charla anterior) es del servidor
+  // de antes: se cierra y se arma una nueva, si no la próxima charla iría ahí.
+  if (lkSession.isWarm()) lkSession.stop('restart').catch(() => {});
+}
+
+// ─── Switch Local / Hosteado (Conexión) — ver lib/environments.js ───────────
+// OJO: como el resto de /setup, no pide clave. Cuando se protejan esas rutas,
+// proteger también estas.
+const environments = createEnvironments({
+  getVal: (key) => getEnvVal(key) || '',
+  apply: async (vars) => {
+    const envFile = path.join(__dirname, '.env');
+    let content = '';
+    try { content = require('fs').readFileSync(envFile, 'utf8'); } catch {}
+    for (const [k, v] of Object.entries(vars)) content = setEnvLine(content, k, v);
+    require('fs').writeFileSync(envFile, content, 'utf8');
+    _useCredentials({ ragApiUrl: vars.RAG_API_URL, deviceId: vars.BRUMEXA_DEVICE_ID, apiKey: vars.BRUMEXA_API_KEY });
+    console.log(`[entorno] ahora se conecta a ${vars.RAG_API_URL}`);
+  },
+});
+app.get('/setup/environment', (req, res) => res.json(environments.status(req.socket.remoteAddress)));
+app.post('/setup/environment', express.json(), async (req, res) => {
+  if (lkSession.isActive()) return res.status(409).json({ ok: false, error: 'Hay una charla en curso: probá cuando termine.' });
+  try { res.json(await environments.switchTo(req.body?.target, req.socket.remoteAddress)); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+
 // Escribe/reemplaza una línea KEY=value en el contenido de un .env — usado
 // por /setup/config (todos los campos, reinicia) y /setup/config/live (solo
 // los que ya se aplican en caliente, no reinicia).
@@ -634,10 +668,7 @@ app.post('/setup/config', express.json(), async (req, res) => {
 
     // Aplicar en caliente lo que no necesita reiniciar
     if (ragApiUrl !== undefined || deviceId !== undefined || apiKey !== undefined) {
-      ragAuth.setCredentials({ ragApiUrl, deviceId, apiKey });
-      setTokenCredentials({ ragApiUrl, deviceId });
-      // Otro negocio/dispositivo → otro agente y otro saludo: bajarlo ya.
-      setTimeout(() => localGreeting.refresh(), 2000);
+      _useCredentials({ ragApiUrl, deviceId, apiKey });
     }
     if (micGain !== undefined) {
       const g = parseFloat(micGain);
@@ -1574,16 +1605,20 @@ async function _preconnect() {
   if (lkSession.isActive() || lkSession.isWarm() || questionCapture.isActive() || lkSession.getStatus().isReconnecting) return;
   if (onboarding.isActive() || _offlineReason()) return _schedulePreconnect(15000);
   _preBusy = true;
+  const server = ragAuth.getStatus().ragApiUrl;
+  const moved = () => ragAuth.getStatus().ragApiUrl !== server;   // cambió de servidor a mitad de camino
   try {
     const { token, roomName, serverUrl: url } = await _withTimeout(requestRoomToken({ listenFirst: true, preconnect: true }), CONNECT_TIMEOUT_MS, 'Timeout pidiendo token (30s)');
     lastKnownLivekitUrl = url;
     // Te llamaron mientras pedía el token: esa charla arranca por su cuenta.
     if (lkSession.isActive() || lkSession.isWarm() || questionCapture.isActive()) return;
+    if (moved()) return _schedulePreconnect(1000);
     await _withTimeout(lkSession.start({
       token, url, roomName, preconnect: true, listenFirst: true, publishMic: false,
       micDevice: getEnvVal('MIC_ALSA_DEVICE') || 'plughw:0,0',
       speakerDevice: getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker',
     }), CONNECT_TIMEOUT_MS, 'Timeout conectando a LiveKit (30s)');
+    if (moved() && lkSession.isPreconnected()) return void lkSession.stop('restart').catch(() => {});
     // Renovar la sala cada tanto (el token dura 1 h).
     clearTimeout(_preTimer);
     _preTimer = setTimeout(() => { if (lkSession.isPreconnected()) lkSession.stop('preconnect-refresh').catch(() => {}); }, 45 * 60 * 1000);

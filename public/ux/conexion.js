@@ -19,16 +19,17 @@ const sigWord = (s) => (s == null ? '' : s >= 67 ? 'Buena' : s >= 34 ? 'Media' :
 
 function main(el) {
   const { esc, get, linkRow, head } = UX;
+  el.innerHTML = `${head('Conexión')}<div id="c-env"></div><div class="card" id="c-list"></div>`;
+  const list = el.querySelector('#c-list');
   const paint = (v = {}) => {
-    el.innerHTML = `${head('Conexión')}<div class="card">
+    list.innerHTML = `
       ${linkRow('#/conexion/cuenta', 'Cuenta', v.cuentaSub || 'A qué servidor se conecta', esc(v.cuenta ?? '…'))}
       ${linkRow('#/conexion/wifi', 'Wi‑Fi', v.wifiSub || 'La red de tu casa o negocio', esc(v.wifi ?? '…'))}
       ${linkRow('#/conexion/emergencia', 'Red de emergencia', v.apSub || 'Se prende sola si se queda sin Wi‑Fi', esc(v.ap ?? '…'))}
-      ${linkRow('#/conexion/aviso', 'Aviso al admin', 'Para que el panel sepa que está en línea', esc(v.hb ?? '…'))}
-    </div>`;
+      ${linkRow('#/conexion/aviso', 'Aviso al admin', 'Para que el panel sepa que está en línea', esc(v.hb ?? '…'))}`;
   };
   paint();
-  Promise.all([get('/setup/config'), get('/setup/creds-presets').catch(() => ({ presets: [] })), get('/wifi/status').catch(() => null)]).then(([c, pr, w]) => {
+  const load = () => Promise.all([get('/setup/config'), get('/setup/creds-presets').catch(() => ({ presets: [] })), get('/wifi/status').catch(() => null)]).then(([c, pr, w]) => {
     const env = (pr.presets || []).find((p) => p.name && p.ragApiUrl === c.ragApiUrl && p.deviceId === c.deviceId && p.apiKey === c.apiKey);
     paint({
       cuenta: env ? env.name : 'Sin entorno', cuentaSub: c.deviceId || 'Sin equipo configurado',
@@ -37,6 +38,41 @@ function main(el) {
       hb: `Cada ${Math.round((parseInt(c.heartbeatIntervalMs, 10) || 30000) / 1000)} s`,
     });
   }).catch((e) => UX.toast(e.message, true));
+  load();
+  envSwitch(el.querySelector('#c-env'), load);
+}
+
+// Switch grande Local / Hosteado. El server prueba antes de cambiar: si falla,
+// Brumexa sigue conectada donde estaba (ver lib/environments.js).
+function envSwitch(box, onChange) {
+  const { esc, get, post } = UX;
+  const CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5Z"/></svg>';
+  const PC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/></svg>';
+  const OPTS = [['local', 'Local', 'Esta compu, para probar', PC], ['hosted', 'Hosteado', 'Internet, el de todos los días', CLOUD]];
+  let st = null, going = null, text = '', bad = false;
+  const short = (u) => String(u || '').replace(/^https?:\/\//, '');
+
+  function paint() {
+    const on = st?.active;
+    box.innerHTML = `<div class="env" role="group" aria-label="A qué servidor se conecta Brumexa">${OPTS.map(([k, name, sub, ico]) => `
+        <button type="button" data-env="${k}" aria-pressed="${on === k}"${going || !st ? ' disabled' : ''}${going === k ? ' data-going' : ''}>
+          <span class="env-ico">${ico}</span><span class="env-n">${name}</span><span class="env-s">${going === k ? 'Conectando…' : sub}</span>
+        </button>`).join('')}</div>
+      <p class="env-now">${!st ? '' : `Conectada a <span class="mono">${esc(short(st.current) || '—')}</span>${on === 'other' ? ' (otro servidor)' : ` · <a href="${esc(st[on].adminUrl)}" target="_blank" rel="noopener">Abrir el admin</a>`}`}</p>
+      <p class="msg ${bad ? 'bad' : 'ok'}" role="status">${esc(text)}</p>`;
+  }
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-env]'); if (!b || going) return;
+    going = b.dataset.env; bad = false;
+    text = going === 'hosted' ? 'Si el servidor estaba dormido, puede tardar hasta un minuto.' : '';
+    paint();
+    let r; try { r = await post('/setup/environment', { target: going }); } catch { r = { ok: false, error: 'Brumexa no responde. Probá de nuevo.' }; }
+    if (r.ok) { st = r; text = `Listo: Brumexa usa el servidor ${going === 'hosted' ? 'hosteado' : 'local'}.`; onChange(); }
+    else { bad = true; text = r.error || 'No se pudo cambiar'; }
+    going = null; paint();
+  });
+  paint();
+  get('/setup/environment').then((s) => { st = s; paint(); }).catch(() => { bad = true; text = 'No se pudo leer a qué servidor está conectada.'; paint(); });
 }
 
 function cuenta(el) {
