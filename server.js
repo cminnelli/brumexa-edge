@@ -1016,6 +1016,9 @@ app.post('/diag/leds/preview-breathe', express.json(), (req, res) => {
 // laboratorio) y vuelve a respirar normal.
 app.post('/diag/leds/set/exit', (_req, res) => {
   leds.setDeviceColor(leds.getDeviceColor());
+  // El estado probado en Luz ("piensa", "habla"…) también termina acá: si no,
+  // la tira se quedaba en él hasta la próxima charla.
+  if (!lkSession.isActive()) leds.demo('dormida');
   res.json({ ok: true });
 });
 
