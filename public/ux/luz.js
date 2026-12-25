@@ -103,7 +103,7 @@ UX.view('luz', {
       device.shell(A.colorKey === 'custom' ? '#1c1c1e' : shellBg(A.colorKey));
       const name = A.colorKey === 'custom' ? 'Personalizada' : (A.schemes.colors[A.colorKey]?.label || A.colorKey);
       const sty = (A.styleList.find((s) => s.key === A.styleKey) || {}).label || A.styleKey;
-      el.querySelector('#l-cap').textContent = `Brumexa ${name.toLowerCase()} · luz ${sty.toLowerCase()} · tira de 8 luces`;
+      el.querySelector('#l-cap').textContent = `Brumexa ${name.toLowerCase()} · luz ${sty.toLowerCase()}`;
       el.querySelector('#l-shell-name').textContent = `· ${name}`;
       el.querySelector('#l-swatches').innerHTML = Object.entries(A.schemes.colors).map(([k, d]) =>
         `<button type="button" data-k="${esc(k)}" aria-pressed="${k === A.colorKey}" aria-label="${esc(k === 'custom' ? 'Personalizada' : d.label)}" title="${esc(k === 'custom' ? 'Personalizada' : d.label)}" style="background:${shellBg(k)}"></button>`).join('');
@@ -179,7 +179,7 @@ UX.view('luz', {
     const loop = (ts) => { frame(ts); A.raf = requestAnimationFrame(loop); };
     A.raf = requestAnimationFrame(loop);
     UX.onLeave(() => {
-      cancelAnimationFrame(A.raf); orb.stop(); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
+      cancelAnimationFrame(A.raf); orb.stop(); device.stop(); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
       if (A.usedDevice) post('/diag/leds/set/exit').catch(() => {});
     });
 

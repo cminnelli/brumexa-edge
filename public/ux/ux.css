@@ -174,9 +174,9 @@ select.inp { padding-right: 8px; }
 
 /* ── Luz ── */
 .stage { overflow: hidden; margin: 16px 18px 0; border-radius: 16px; background: var(--stage); display: flex; align-items: center; justify-content: center; gap: clamp(4px, 5vw, 72px); padding: 10px 12px; }
-.device { position: relative; flex: 0 1 210px; min-width: 0; aspect-ratio: 210/340; }
-/* Más grande que su caja: margen para el resplandor (ROOM_X y ROOM_Y en device.js). */
-.device canvas { position: absolute; left: -80%; top: -30%; width: 260%; height: 160%; pointer-events: none; }
+.device { position: relative; flex: 0 1 340px; min-width: 0; aspect-ratio: 340/290; }
+/* Más grande que su caja: margen para el resplandor (ROOM_X en device.js). */
+.device canvas { position: absolute; left: -40%; top: -30%; width: 180%; height: 160%; pointer-events: none; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .swatches button { width: 36px; height: 36px; border-radius: 18px; cursor: pointer; border: 2px solid var(--line); box-shadow: 0 0 0 3px var(--card) inset; padding: 0; }
 .swatches button[aria-pressed="true"] { border-color: var(--ink); }
