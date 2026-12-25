@@ -27,7 +27,7 @@ UX.view('luz', {
 
     const A = {
       schemes: null, colorKey: 'negro', leds: {}, styleKey: 'clasico', styleList: [], styles: (window.LedStyles && window.LedStyles.STYLES) || {},
-      breatheMs: 1900, intensity: 1, state: 'dormida', stateT0: performance.now(), prev: null, blendMs: 500, fromV: 0.3, lastV: 0.3,
+      breatheMs: 1900, intensity: 1, state: 'dormida', stateT0: performance.now(), lastV: 0.3, gain: 1,
       seqTimer: null, openRole: null, device: false, usedDevice: false, raf: 0, saveT: null, flatT: null,
     };
 
@@ -42,35 +42,36 @@ UX.view('luz', {
       for (const r of A.schemes.roles) { const c = preset?.leds?.[r.key]; A.leds[r.key] = c ? { hue: c.hue, sat: c.sat ?? 1 } : { hue: null, sat: 0 }; }
     }
     const voiceLevel = (t, endMs) => (t > endMs ? Math.max(0, 1 - (t - endMs) / 400) * 0.2 : Math.pow(Math.abs(Math.sin(t / 165)), 0.9) * (0.55 + 0.45 * Math.sin(t / 900)));
-    const pixel = (state, t, i) => window.LedSim.pixel({ leds: A.leds, style: A.styleKey, breatheMs: A.breatheMs }, state, t, i / 7,
-      { level: voiceLevel(t, state === 'vos' ? 2500 : 3300), fromV: A.fromV });
-    let ledEls = [], lastPaint = 0;
+    // Los puntos y el orbe salen del mismo cálculo (LedSim.mirror): 15 colores a
+    // lo largo de la tira, los pares son los 8 LEDs. "look" lee lo elegido en vivo.
+    const N = 15, light = new Float32Array(N * 3);
+    const look = { get leds() { return A.leds; }, get style() { return A.styleKey; }, get breatheMs() { return A.breatheMs; } };
+    const strip = window.LedSim.mirror(look);
+    let ledEls = [], orb = null, lastPaint = 0;
     function frame(now) {
-      if (now - lastPaint < 32 || document.hidden) return; lastPaint = now;
-      const t = now - A.stateT0;
-      const k = A.prev ? Math.min(1, t / A.blendMs) : 1;
-      const kk = k * k * k * (k * (k * 6 - 15) + 10);
-      if (k >= 1) A.prev = null;
-      let maxV = 0;
+      if (now - lastPaint < 15 || document.hidden || !A.schemes) return;
+      const dt = Math.min(100, now - lastPaint); lastPaint = now;
+      const t = now - A.stateT0, talks = A.state === 'vos' || A.state === 'habla';
+      const level = talks ? voiceLevel(t, A.state === 'vos' ? 2500 : 3300) : 0;
+      strip.level(level);
+      strip.fill(light, N, performance.now());
+      orb?.set({ mode: window.LedSim.orbMode(A.state), amp: level });
       // Intensidad: igual que la tira (dormida baja más suave).
-      const gain = (s) => (s === 'dormida' || s === 'duerme' ? Math.sqrt(A.intensity) : A.intensity);
-      const G = A.prev ? gain(A.prev.state) + (gain(A.state) - gain(A.prev.state)) * kk : gain(A.state);
+      const g = A.state === 'dormida' || A.state === 'duerme' ? Math.sqrt(A.intensity) : A.intensity;
+      A.gain += (g - A.gain) * (1 - Math.exp(-dt / 120));
+      A.lastV = 0;
       ledEls.forEach((e, i) => {
-        let p = pixel(A.state, t, i);
-        if (A.prev) { const a = pixel(A.prev.state, now - A.prev.t0, i); p = { r: Math.round(a.r + (p.r - a.r) * kk), g: Math.round(a.g + (p.g - a.g) * kk), b: Math.round(a.b + (p.b - a.b) * kk) }; }
-        const raw = Math.max(p.r, p.g, p.b) / 255; maxV = Math.max(maxV, raw);
-        p = { r: Math.round(p.r * G), g: Math.round(p.g * G), b: Math.round(p.b * G) };
-        const v = raw * G;
-        e.style.background = css(p);
-        e.style.boxShadow = `0 0 ${4 + 18 * v}px ${1 + 4 * v}px rgba(${p.r},${p.g},${p.b},${0.25 + 0.55 * v})`;
+        const rgb = [0, 1, 2].map((j) => light[i * 6 + j]), raw = Math.max(...rgb), v = raw * A.gain;
+        A.lastV = Math.max(A.lastV, raw);
+        const c = rgb.map((x) => Math.round(x * A.gain * 255)).join(',');
+        e.style.background = `rgb(${c})`;
+        e.style.boxShadow = `0 0 ${4 + 18 * v}px ${1 + 4 * v}px rgba(${c},${0.25 + 0.55 * v})`;
       });
-      A.lastV = maxV;
     }
 
     function setState(key, { device = true } = {}) {
-      A.fromV = A.lastV ?? 0.3;
-      const st = A.styles[A.styleKey] || {};
-      if (A.state !== key) { A.prev = { state: A.state, t0: A.stateT0 }; A.blendMs = key === 'duerme' && st.sleep ? 350 : (BLEND[key] || 500); }
+      const styled = (A.styles[A.styleKey] || {}).sleep;
+      strip.to(key, 0, { ms: key === 'duerme' && styled ? 350 : BLEND[key], fromV: A.lastV, restart: true });
       A.state = key; A.stateT0 = performance.now();
       const s = STATES.find((x) => x.key === key);
       el.querySelector('#l-now').textContent = s?.label || '';
@@ -161,7 +162,7 @@ UX.view('luz', {
           </div>
           <button type="button" class="btn" id="l-play">${PLAY}Ver todos</button>
         </div>
-        <div class="stage" aria-hidden="true"><div class="device"><div class="shell" id="l-shell"><div class="strip" id="l-strip">${'<span></span>'.repeat(8)}</div></div></div></div>
+        <div class="stage" aria-hidden="true"><div class="orb sm"><canvas id="l-orb"></canvas></div><div class="device"><div class="shell" id="l-shell"><div class="strip" id="l-strip">${'<span></span>'.repeat(8)}</div></div></div></div>
         <p class="mut" id="l-cap" style="margin:10px 18px 0;text-align:center;font-size:13px"></p>
         <div style="padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px">
           <span class="mut" style="font-size:13px">Tocá un momento para verlo</span>
@@ -179,11 +180,12 @@ UX.view('luz', {
       ${grp('Avisos fijos', `<div class="fixed-chips"><span><i style="background:#e8193a"></i>Sin Wi‑Fi</span><span><i style="background:#e8702a"></i>Wi‑Fi débil</span><span><i style="background:#c41a80"></i>Sin servidor (va y viene)</span></div><div class="note">Valen para todos los estilos y no se cambian.</div>`)}`;
 
     ledEls = [...el.querySelectorAll('#l-strip span')];
-    
+    orb = window.BxOrb(el.querySelector('#l-orb'));
+    orb.strip((out) => out.set(light));
     const loop = (ts) => { frame(ts); A.raf = requestAnimationFrame(loop); };
     A.raf = requestAnimationFrame(loop);
     UX.onLeave(() => {
-      cancelAnimationFrame(A.raf); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
+      cancelAnimationFrame(A.raf); orb.stop(); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
       if (A.usedDevice) post('/diag/leds/set/exit').catch(() => {});
     });
 
@@ -200,7 +202,7 @@ UX.view('luz', {
         el.querySelector('#l-br').value = A.breatheMs; el.querySelector('#l-br-v').textContent = `${(A.breatheMs / 1000).toFixed(1)} s`;
         el.querySelector('#l-styles').innerHTML = seg('l-seg', A.styleList.map((s) => [s.key, s.label]), A.styleKey, 'Estilo');
         wireSeg(el, 'l-seg', async (k) => {
-          A.styleKey = k; paintShell();
+          A.styleKey = k; strip.look(look); paintShell();
           try { const r = await post('/diag/leds/estilo', { style: k }); if (!r.ok) throw new Error(); toast('Estilo guardado'); }
           catch { toast('No se pudo guardar el estilo', true); }
           playSeq();
@@ -217,7 +219,7 @@ UX.view('luz', {
     wireRange(el, 'l-br', (v) => `${(v / 1000).toFixed(1)} s`, (v) => { A.breatheMs = parseFloat(v); return save({ ledBreathePeriodMs: v }); });
     el.querySelector('#l-swatches').addEventListener('click', async (e) => {
       const b = e.target.closest('button[data-k]'); if (!b || b.dataset.k === A.colorKey) return;
-      A.colorKey = b.dataset.k; loadLeds(A.colorKey); paintShell(); renderRoles();
+      A.colorKey = b.dataset.k; loadLeds(A.colorKey); strip.look(look); paintShell(); renderRoles();
       try { await save({ brumexaColor: A.colorKey }); toast('Carcasa guardada'); if (A.device) deviceState(A.state); }
       catch { toast('No se pudo guardar la carcasa', true); }
     });

@@ -49,7 +49,6 @@ UX.view('inicio', {
     const onShow = () => { if (!document.hidden) loadLook(); };
     document.addEventListener('visibilitychange', onShow);
     UX.onLeave(() => document.removeEventListener('visibilitychange', onShow));
-    const ORB = { escucha: 'listen', espera: 'listen', vos: 'listen', piensa: 'think', conecta: 'think', actualiza: 'think', habla: 'speak', 'sin-wifi': 'err', 'sin-servidor': 'err' };
     const wave = window.BxWave(el.querySelector('#wave'));
     UX.onLeave(() => wave.stop());
     let phase = null, since = Date.now();
@@ -114,7 +113,7 @@ UX.view('inicio', {
 
       const led = { connecting: 'conecta', 'no-wifi': 'sin-wifi', 'no-server': 'sin-servidor' }[p] || lv.led?.state || 'dormida';
       const level = led === 'habla' ? spk : led === 'vos' ? mic : 0;
-      orb.set({ mode: ORB[led] || 'sleep', amp: level });
+      orb.set({ mode: window.LedSim.orbMode(led), amp: level });
       strip?.to(led, led === lv.led?.state ? lv.led.t : 0, { waitMs: lv.led?.waitMs });
       strip?.level(level);
 

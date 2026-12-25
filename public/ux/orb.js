@@ -34,7 +34,8 @@
     err:   { cool: [0.70, 0.16, 0.26], main: [0.90, 0.32, 0.34], crest: [1.00, 0.66, 0.58] },
   };
 
-  const LEDS = 16;   // puntos de la tira que se le pasan a la placa
+  // Puntos de la tira que se le pasan a la placa: los 8 LEDs y los 7 medios.
+  const LEDS = 15;
 
   const VERT = `
     attribute vec4 a_p;                 // xyz: lugar en la esfera, w: azar 0..1

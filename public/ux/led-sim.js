@@ -9,6 +9,7 @@
 //   LedSim.pixel(look, state, t, x, o)     color {r,g,b} en x (0..1 a lo largo de la tira), t ms
 //                                          desde que empezó el estado; o = { level, waitMs, fromV }
 //   LedSim.mirror(look)                    sigue los estados fundiendo uno con otro (ver abajo)
+//   LedSim.orbMode(state)                  la forma que toma el orbe (orb.js) en ese estado
 //   LedSim.toStd / hsv                     color-schemes.json guarda el tono en el espacio
 //                                          "permutado" de lib/leds.js; toStd lo pasa al HSV
 //                                          estándar (y es su propia inversa)
@@ -80,7 +81,8 @@ window.LedSim = (function () {
 
   // Sigue los estados sin saltos: al cambiar, funde desde lo que se está
   // viendo en ese instante, aunque el cambio anterior no haya terminado.
-  //   m.to(state, t, { waitMs })   t: cuánto hace que Brumexa está en ese estado
+  //   m.to(state, t, { waitMs, fromV, ms, restart })   t: cuánto hace que Brumexa está en ese
+  //                                estado; ms: duración del fundido; restart: de nuevo, aunque sea el mismo
   //   m.level(v)                   volumen de la voz 0..1
   //   m.fill(out, n, now)          n colores a lo largo de la tira, r,g,b 0..1
   function mirror(look) {
@@ -90,9 +92,9 @@ window.LedSim = (function () {
       look(l) { look = l; from = shown && shown.slice(); changed = performance.now(); ms = 800; },
       to(s, t = 0, o = {}) {
         opts = o;
-        if (s === state) return;
+        if (s === state && !o.restart) return;
         const now = performance.now();
-        state = s; t0 = now - t; changed = now; ms = BLEND[s] || 1000; from = shown && shown.slice();
+        state = s; t0 = now - t; changed = now; ms = o.ms || BLEND[s] || 1000; from = shown && shown.slice();
       },
       level(v) { target = clamp(v); },
       fill(out, n, now) {
@@ -120,5 +122,8 @@ window.LedSim = (function () {
     return { leds: preset.leds, style: est.active || 'clasico', breatheMs: parseFloat(cfg.ledBreathePeriodMs) || 1900 };
   }
 
-  return { load, pixel, mirror, colors, roleStd, toStd, hsv };
+  const ORB = { despierta: 'listen', escucha: 'listen', espera: 'listen', vos: 'listen', piensa: 'think', conecta: 'think', actualiza: 'think', habla: 'speak', 'sin-wifi': 'err', 'sin-servidor': 'err' };
+  const orbMode = (state) => ORB[state] || 'sleep';
+
+  return { load, pixel, mirror, orbMode, colors, roleStd, toStd, hsv };
 })();
