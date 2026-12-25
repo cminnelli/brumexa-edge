@@ -37,6 +37,19 @@ UX.view('inicio', {
 
     const orb = window.BxOrb(el.querySelector('#orb'));
     UX.onLeave(() => orb.stop());
+    // El orbe hace lo mismo que la tira de luces: sus colores y su movimiento
+    // (Luz), y el estado que esté mostrando. Se relee al volver a la pestaña,
+    // por si los cambiaron en otro lado.
+    let strip = null;
+    const loadLook = () => window.LedSim.load().then((look) => {
+      if (strip) strip.look(look);
+      else { strip = window.LedSim.mirror(look); orb.strip(strip.fill); }
+    }).catch((e) => console.warn('[orb] sin los colores de la tira:', e.message));
+    loadLook();
+    const onShow = () => { if (!document.hidden) loadLook(); };
+    document.addEventListener('visibilitychange', onShow);
+    UX.onLeave(() => document.removeEventListener('visibilitychange', onShow));
+    const ORB = { escucha: 'listen', espera: 'listen', vos: 'listen', piensa: 'think', conecta: 'think', actualiza: 'think', habla: 'speak', 'sin-wifi': 'err', 'sin-servidor': 'err' };
     const wave = window.BxWave(el.querySelector('#wave'));
     UX.onLeave(() => wave.stop());
     let phase = null, since = Date.now();
@@ -99,8 +112,11 @@ UX.view('inicio', {
       else if (heard) wave.push({ v: Math.max(0.3, mic), kind: 'local' });
       else wave.push({ v: 0, kind: 'idle' });
 
-      const orbMode = { sleep: 'sleep', connecting: 'think', listen: 'listen', think: 'think', speak: 'speak', 'no-wifi': 'err', 'no-server': 'err' }[p] || 'sleep';
-      orb.set({ mode: orbMode, amp: p === 'speak' ? spk : voice ? mic : 0 });
+      const led = { connecting: 'conecta', 'no-wifi': 'sin-wifi', 'no-server': 'sin-servidor' }[p] || lv.led?.state || 'dormida';
+      const level = led === 'habla' ? spk : led === 'vos' ? mic : 0;
+      orb.set({ mode: ORB[led] || 'sleep', amp: level });
+      strip?.to(led, led === lv.led?.state ? lv.led.t : 0, { waitMs: lv.led?.waitMs });
+      strip?.level(level);
 
       const [dot, txt] = p === 'sleep' ? (muted ? ['bad', 'Mic apagado'] : heard ? ['', 'Te oye · no envía nada'] : ['', 'Esperando "Hey Brumexa"'])
         : p === 'speak' ? ['on', 'Brumexa habla · no te escucha']

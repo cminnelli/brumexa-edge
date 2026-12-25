@@ -1874,6 +1874,7 @@ app.get('/panel/status', async (_req, res) => {
 // Se pide 4 veces por segundo mientras Inicio está abierto: solo lee memoria.
 //   phase: sleep | connecting | listen | think | speak
 //   voice: hay voz tuya confirmada (se está mandando) · mic/spk: nivel 0..1
+//   led: lo que muestra la tira (el orbe hace lo mismo)
 let _agentState = null;
 lkSession.on('agent-state', (s) => { _agentState = s; });
 lkSession.on('disconnected', () => { _agentState = null; });
@@ -1895,6 +1896,7 @@ app.get('/panel/live', (_req, res) => {
     spk: Math.round(spk * 1000) / 1000,
     micEnabled: st.micEnabled,
     offline: _offlineReason(),
+    led: leds.getMoment(),
   });
 });
 

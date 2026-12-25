@@ -4,7 +4,7 @@
   --chip: #E8E8ED; --sel: #FFFFFF; --idle: #D2D2D7; --knob: #FFFFFF;
   --ok: #30B15C; --warn: #C27C0E; --red: #D70015; --accent: #8B7CF0; --accent2: #C9C1F8;
   --stage: #F5F5F7;
-  --orb-bg: radial-gradient(circle, rgba(170,155,250,.30) 0%, rgba(170,155,250,0) 68%);
+  --orb-bg: radial-gradient(circle, rgba(170,155,250,.16) 0%, rgba(170,155,250,0) 68%);
   --sel-shadow: 0 1px 3px rgba(0,0,0,.12);
   /* Alias para update-overlay.js */
   --surface: var(--card); --text: var(--ink); --muted: var(--mut);
@@ -15,7 +15,7 @@ html[data-theme="dark"] {
   --chip: #1E1A30; --sel: #2E2948; --idle: #3A3452; --knob: #EDEAF6;
   --ok: #32D583; --warn: #F5B544; --red: #FF7A7A; --accent: #A78BFA; --accent2: #C4B5FD;
   --stage: #0F0D18;
-  --orb-bg: radial-gradient(circle, rgba(124,98,240,.20) 0%, rgba(124,98,240,0) 68%);
+  --orb-bg: radial-gradient(circle, rgba(124,98,240,.11) 0%, rgba(124,98,240,0) 68%);
   --sel-shadow: none;
   color-scheme: dark;
 }

@@ -3,13 +3,11 @@
 (function () {
 
 // Luz: estilo, carcasa, respiración y color de cada estado, con una vista
-// previa que corre la MISMA animación que la tira (window.LedStyles, servido
-// desde lib/led-styles.js). Con "Mostrarlo también en Brumexa" prendido, el
+// previa que corre la MISMA animación que la tira (ver led-sim.js). Con "Mostrarlo también en Brumexa" prendido, el
 // momento elegido se ve además en la tira real (POST /diag/leds/demo).
 // Todo se guarda solo al tocarlo.
 //
-// Hues: color-schemes.json guarda el tono en el espacio "permutado" de
-// lib/leds.js; toStd() lo pasa al HSV estándar (es su propia inversa).
+// Los tonos están en el espacio de lib/leds.js: ver toStd en led-sim.js.
 UX.view('luz', {
   title: 'Luz',
   mount(el) {
@@ -33,65 +31,19 @@ UX.view('luz', {
       seqTimer: null, openRole: null, device: false, usedDevice: false, raf: 0, saveT: null, flatT: null,
     };
 
-    const toStd = (h) => { const i = Math.floor(h / 60) % 6; return ((i * 120 + 60 - h) % 360 + 360) % 360; };
-    function hsv(h, s, v) {
-      h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(1, s)); v = Math.max(0, Math.min(1, v));
-      const i = Math.floor(h / 60) % 6, f = h / 60 - Math.floor(h / 60);
-      const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-      const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i];
-      return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
-    }
+    const { toStd, hsv } = window.LedSim;
     const css = (c) => `rgb(${c.r},${c.g},${c.b})`;
     const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('');
-    const roleStd = (k) => { const c = A.leds[k] || {}; return typeof c.hue === 'number' ? { h: toStd(c.hue), s: c.sat ?? 1 } : { h: 0, s: 0 }; };
+    const roleStd = (k) => window.LedSim.roleStd(A.leds, k);
     const roleRgb = (k) => { const c = roleStd(k); return hsv(c.h, c.s, 1); };
-    function colors() {
-      const R = roleStd;
-      return {
-        base:   (v, dh = 0) => { const c = R('respiracion'); return hsv(c.h + dh, c.s, v); },
-        listen: (v, w = 0)  => { const c = R('escucha');     return hsv(c.h, c.s * (1 - 0.8 * Math.max(0, Math.min(1, w))), v); },
-        think:  (v, dh = 0) => { const c = R('piensa');      return hsv(c.h + dh, c.s, v); },
-        voice:  (v)         => { const c = R('agente');      return hsv(c.h, c.s, v); },
-        user:   (v)         => { const c = R('voz');         return hsv(c.h, c.s, v); },
-        tint:   (v, dh = 0, s = 1) => { const c = R('respiracion'); return hsv(c.h + dh, c.s * s, v); },
-      };
-    }
     function loadLeds(key) {
       const preset = A.schemes.colors[key] || A.schemes.colors[A.schemes.defaultColor];
       A.leds = {};
       for (const r of A.schemes.roles) { const c = preset?.leds?.[r.key]; A.leds[r.key] = c ? { hue: c.hue, sat: c.sat ?? 1 } : { hue: null, sat: 0 }; }
     }
     const voiceLevel = (t, endMs) => (t > endMs ? Math.max(0, 1 - (t - endMs) / 400) * 0.2 : Math.pow(Math.abs(Math.sin(t / 165)), 0.9) * (0.55 + 0.45 * Math.sin(t / 900)));
-    function pixel(state, t, i) {
-      const st = A.styles[A.styleKey] || {}, c = colors();
-      const d = Math.abs(i - 3.5) / 3.5, x = i / 7;
-      const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
-      const idle = () => {
-        if (st.idle) return st.idle(t, i, d, x, c);
-        const ph = (t % A.breatheMs) / A.breatheMs;
-        const b = ph < 0.42 ? Math.pow(ph / 0.42, 1.1) : Math.pow(1 - (ph - 0.42) / 0.58, 1.9);
-        return c.base((0.35 + 0.65 * b) * 0.22);
-      };
-      switch (state) {
-        case 'dormida': return idle();
-        case 'despierta':
-          if (st.wake && t < (st.wakeMs || 1000)) return st.wake(t / (st.wakeMs || 1000), i, d, x, c);
-          return st.listen ? st.listen(t - (st.wakeMs || 1000), i, d, x, c) : c.listen(0.8);
-        case 'escucha': return st.listen ? st.listen(t, i, d, x, c) : c.listen(0.8);
-        case 'piensa': return st.think ? st.think(t, i, d, x, c) : c.think(0.6);
-        case 'vos': { const lv = voiceLevel(t, 2500); return st.user ? st.user(t, i, d, x, c, lv) : c.user(0.2 + 0.8 * lv); }
-        case 'habla': { const lv = voiceLevel(t, 3300); return st.speak ? st.speak(t, i, d, x, c, lv) : c.voice(0.2 + 0.8 * lv); }
-        case 'espera': return st.wait ? st.wait(t, i, d, x, c, Math.exp(-t / (12000 * 0.52))) : c.listen(0.5);
-        case 'duerme': {
-          const ms = st.sleepMs || 1500, p = Math.min(1, t / ms);
-          if (st.sleep) return st.sleep(p, i, d, x, c, A.fromV);
-          const k = ease(Math.max(0, Math.min(1, (p - (1 - d) * 0.4) / 0.6)));
-          const a = c.base(A.fromV), b = c.base(0.077);
-          return { r: a.r + (b.r - a.r) * k | 0, g: a.g + (b.g - a.g) * k | 0, b: a.b + (b.b - a.b) * k | 0 };
-        }
-      }
-      return idle();
-    }
+    const pixel = (state, t, i) => window.LedSim.pixel({ leds: A.leds, style: A.styleKey, breatheMs: A.breatheMs }, state, t, i / 7,
+      { level: voiceLevel(t, state === 'vos' ? 2500 : 3300), fromV: A.fromV });
     let ledEls = [], lastPaint = 0;
     function frame(now) {
       if (now - lastPaint < 32 || document.hidden) return; lastPaint = now;
