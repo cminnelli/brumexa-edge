@@ -176,10 +176,8 @@ select.inp { padding-right: 8px; }
 .stage { margin: 16px 18px 0; border-radius: 16px; background: var(--stage); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 16px 40px; }
 /* En pantalla ancha, uno al lado del otro: así estilo y carcasa quedan a la vista. */
 @media (min-width: 760px) { .stage { flex-direction: row; justify-content: center; gap: clamp(16px, 4vw, 56px); padding: 6px 24px; } }
-.device { position: relative; width: min(400px, 100%); }
-.device .shell { position: relative; border-radius: 30px; padding: 28px 26px; box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 12px 30px rgba(0,0,0,.16); transition: background .3s; }
-.device .strip { display: flex; justify-content: space-between; gap: 4px; padding: 11px 14px; border-radius: 999px; background: rgba(0,0,0,.38); }
-.device .strip span { width: 14px; height: 14px; border-radius: 7px; background: #222; }
+.device { width: min(440px, 100%); aspect-ratio: 440/250; }
+.device canvas { width: 100%; height: 100%; display: block; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .swatches button { width: 36px; height: 36px; border-radius: 18px; cursor: pointer; border: 2px solid var(--line); box-shadow: 0 0 0 3px var(--card) inset; padding: 0; }
 .swatches button[aria-pressed="true"] { border-color: var(--ink); }
