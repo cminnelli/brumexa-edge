@@ -179,12 +179,13 @@ const app = express();
 // Cada línea logueada pasa por lib/log-stream.js y se retransmite por
 // WebSocket a quien tenga /logs abierto — a ese volumen es puro ruido (y
 // trabajo de más) sin beneficio real de diagnóstico.
-const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status', '/panel/status', '/panel/live', '/local/status', '/onboarding/state', '/onboarding/presence', '/onboarding/dev/info']);
+const NOISY_POLL_PATHS = new Set(['/diag/mic-level', '/diag/wakeword-history', '/diag/vad-history', '/diag/processes', '/session/status', '/panel/status', '/panel/live', '/local/status', '/onboarding/state', '/onboarding/presence', '/onboarding/dev/info', '/configuracion/update/status']);
+const ASSET = /\.(?:js|css|map|svg|png|jpe?g|ico|webp|woff2?|wav|webmanifest)$/i;   // archivos del panel: decenas por página
 app.use((req, _res, next) => {
   // Sin timestamp manual acá — lib/log-stream.js ya le agrega hora+ms a
   // TODO console.log centralizado (ver _patchConsole), con más precisión
   // (milisegundos) que el toLocaleTimeString() que había antes.
-  if (!NOISY_POLL_PATHS.has(req.path)) {
+  if (!NOISY_POLL_PATHS.has(req.path) && !ASSET.test(req.path)) {
     console.log(`${req.method} ${req.url}`);
   }
   next();
