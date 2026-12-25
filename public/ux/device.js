@@ -7,8 +7,11 @@
 //   d.shell('#6d3fd1');          color de la carcasa
 //   d.draw(light, n, gain);      n colores r,g,b (0..1) a lo largo de la tira
 //                                (impar: los pares son los LEDs), × gain
+// El canvas es más grande que su caja (ver .device en ux.css): el resplandor
+// necesita ese margen para apagarse solo, sin cortarse contra un borde.
 window.BxDevice = function BxDevice(cv) {
   const g = cv.getContext('2d');
+  const ROOM = 1.6;   // cuánto más grande que la caja, igual que en ux.css
   let color = '#1c1c1e', body = null, glass = null, key = '', G = {};
 
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -28,7 +31,7 @@ window.BxDevice = function BxDevice(cv) {
 
   // Lo que no cambia con la luz. Se rehace si cambia el tamaño, el tema o el color.
   function build(W, H, dpr, dark) {
-    const w = W * 0.84, h = w * 0.27, x = (W - w) / 2, y = H * 0.44 - h / 2;
+    const w = (W / ROOM) * 0.84, h = w * 0.27, x = (W - w) / 2, y = H * 0.4625 - h / 2;
     G = { W, H, dpr, dark, w, h, x, y, r: h * 0.36, sw: w * 0.8, sh: h * 0.3 };
     G.sx = (W - G.sw) / 2; G.sy = y + (h - G.sh) / 2; G.cy = y + h / 2;
     const base = rgb(color), light = lum(base) > 0.6;
@@ -81,7 +84,8 @@ window.BxDevice = function BxDevice(cv) {
     if (a < 0.004) return;
     g.save(); g.translate(x, y); g.scale(1, ry / rx);
     const s = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-    s.addColorStop(0, css(c, a)); s.addColorStop(0.35, css(c, a * 0.55)); s.addColorStop(0.7, css(c, a * 0.13)); s.addColorStop(1, css(c, 0));
+    // Caída de campana: llega a cero sin borde.
+    for (let q = 0; q <= 1; q += 0.125) s.addColorStop(q, css(c, a * Math.pow(1 - q * q, 2.2)));
     g.fillStyle = s; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore();
   }
 
@@ -97,16 +101,23 @@ window.BxDevice = function BxDevice(cv) {
         const c = [0, 1, 2].map((j) => light[i * 3 + j]), v = Math.max(...c, 0.0001);
         L.push({ x: G.sx + G.sh / 2 + ((G.sw - G.sh) * i) / (n - 1), c: c.map((x) => Math.round((x / v) * 255)), v: Math.min(1, v * gain) });
       }
+      // Para lo ancho y tenue, 4 zonas promediadas: muchas manchas casi
+      // transparentes se redondean a cero en las puntas y dejan un borde.
+      const zones = [0, 1, 2, 3].map((z) => {
+        const part = L.slice(Math.floor((z * n) / 4), Math.floor(((z + 1) * n) / 4) + 1), v = part.reduce((q, p) => q + p.v, 0) / part.length;
+        const c = [0, 1, 2].map((j) => Math.round(part.reduce((q, p) => q + p.c[j] * p.v, 0) / Math.max(v * part.length, 0.0001)));
+        return { x: part.reduce((q, p) => q + p.x, 0) / part.length, c, v };
+      });
       const step = (G.sw - G.sh) / (n - 1), add = 'lighter', over = 'source-over';
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       // Resplandor en el aire, detrás.
       g.globalCompositeOperation = dark ? add : over;
-      for (const p of L) spot(p.x, G.cy, G.h * 1.25, G.h * 1.15, p.c, p.v * (dark ? 0.07 : 0.05));
+      for (const p of zones) spot(p.x, G.cy, G.h * 1.75, G.h * 1.3, p.c, p.v * (dark ? 0.2 : 0.14));
       g.globalCompositeOperation = over;
       g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(body, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       // En la mesa, el reflejo.
       g.globalCompositeOperation = dark ? add : over;
-      for (const p of L) spot(p.x, G.y + G.h * 1.13, G.h * 0.95, G.h * 0.36, p.c, p.v * (dark ? 0.06 : 0.05));
+      for (const p of zones) spot(p.x, G.y + G.h * 1.05, G.h * 1.3, G.h * 0.62, p.c, p.v * (dark ? 0.13 : 0.13));
       // Sobre la carcasa: la tiñe alrededor del difusor.
       g.save(); shellPath(g); g.clip();
       g.globalCompositeOperation = G.light ? over : add;
@@ -116,15 +127,19 @@ window.BxDevice = function BxDevice(cv) {
       g.save(); slotPath(g); g.clip();
       g.fillStyle = '#08070d'; g.globalCompositeOperation = over; g.fillRect(G.sx, G.sy, G.sw, G.sh);
       g.globalCompositeOperation = add;
-      for (const p of L) spot(p.x, G.cy, step * 2.3, G.sh * 1.05, p.c, Math.pow(p.v, 0.85) * 0.42);
+      for (const p of L) spot(p.x, G.cy, step * 2.4, G.sh * 1.15, p.c, Math.pow(p.v, 0.85) * 0.3);
       for (let i = 0; i < n; i += 2) {
         const p = L[i], hot = mix(p.c, [255, 255, 255], 0.2 + 0.5 * p.v);
-        spot(p.x, G.cy, G.sh * 0.62, G.sh * 0.62, p.c, 0.05 + p.v * 0.6);
-        spot(p.x, G.cy, G.sh * 0.3, G.sh * 0.3, hot, 0.05 + p.v * 0.95);
+        spot(p.x, G.cy, G.sh * 0.52, G.sh * 0.52, p.c, 0.05 + p.v * 0.5);
+        spot(p.x, G.cy, G.sh * 0.3, G.sh * 0.3, hot, 0.05 + p.v * 0.85);
       }
       g.restore();
       g.globalCompositeOperation = over;
-      g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(glass, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(glass, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // El brillo desborda el difusor: la luz no termina justo en su borde.
+      g.save(); shellPath(g); g.clip(); g.globalCompositeOperation = G.light ? over : add;
+      for (let i = 0; i < n; i += 2) spot(L[i].x, G.cy, G.sh * 1.5, G.sh * 1.25, L[i].c, L[i].v * (G.light ? 0.16 : 0.2));
+      g.restore();
     },
   };
 };
