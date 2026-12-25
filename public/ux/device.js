@@ -13,7 +13,7 @@
 window.BxDevice = (() => {
   const ROOM_X = 1.8;                 // cuánto más ancho que la caja, igual que en ux.css
   // Medidas tomadas de una foto de frente (la carcasa va de x 48 a 938).
-  const X0 = 48, X1 = 938, TOP = 236, CX = 493, CY = 600;
+  const X0 = 48, X1 = 938, TOP = 200, CX = 493, CY = 585;
   const FADE = [740, 1010];           // entre estas alturas se funde con el fondo
   const WINDOW = 'M540 374C640 372 720 378 760 396C812 420 828 470 826 540C822 690 808 830 794 930C786 985 760 1022 716 1052C620 1116 510 1180 400 1234C330 1264 280 1280 236 1264C190 1244 170 1180 162 1120C148 990 146 820 152 680C158 560 180 490 240 436C310 384 420 376 540 374Z';
   const N = 15;                       // puntos de luz a lo largo de la tira
@@ -31,69 +31,64 @@ window.BxDevice = (() => {
     float band(float x, float c, float w) { x = (x - c) / w; return exp(-x * x); }
     vec3 enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
     // Como una cámara: lo muy fuerte tiende a blanco sin perder el color.
-    vec3 film(vec3 c) { float m = max(c.r, max(c.g, c.b)); c += max(0., m - .55) * .055; return 1. - exp(-c * 1.7); }
+    vec3 film(vec3 c) { float m = max(c.r, max(c.g, c.b)); c += max(0., m - .8) * .03; return 1. - exp(-c * 1.7); }
 
     void main() {
       vec2 f = gl_FragCoord.xy; f.y = res.y - f.y;
       vec2 p = f * px + org;
-      float d = win(p), e = 3.;
-      vec2 n = vec2(win(p + vec2(e, 0.)) - win(p - vec2(e, 0.)), win(p + vec2(0., e)) - win(p - vec2(0., e)));
-      n /= max(length(n), 1e-4);
+      float d = win(p), e = 6., G = open(p);
+      // Hacia dónde mira la superficie del hueco: 1 en la pared, 0 en el fondo.
+      vec2 m = vec2(open(p + vec2(e, 0.)) - open(p - vec2(e, 0.)), open(p + vec2(0., e)) - open(p - vec2(0., e))) / (2. * e * .0087);
+      vec2 dir = m / max(length(m), .02);
 
-      // Cuánta luz de la tira llega acá: al fondo, a las paredes y al aire.
+      // Cuánta luz de la tira llega: al fondo (cae rápido), a las paredes y al aire.
       vec3 back = vec3(0.), wall = vec3(0.), air = vec3(0.);
       for (int i = 0; i < ${N}; i++) {
         float t = float(i) / ${N - 1}., k = t * 2. - 1.;
-        vec2 q = p - vec2(mix(205., 775., t), 405. + 95. * k * k * k * k);
-        float a = 1. / (1. + q.x * q.x / 15000. + q.y * q.y / (q.y > 0. ? 47000. : 30000.));
-        back += L[i] * a * a;
-        wall += L[i] / (1. + q.x * q.x / 15000. + q.y * q.y / 420000.);
+        vec2 q = p - vec2(mix(215., 765., t), 384. + 80. * k * k * k * k);
+        float x = 1. / (1. + q.x * q.x / 15000.), y = max(q.y, 0.);
+        back += L[i] * x * (exp(-y / 96.) + .022 * exp(-y / 260.));
+        wall += L[i] / (1. + q.x * q.x / 22000. + q.y * q.y / 170000.);
         air += L[i] * exp(-q.x * q.x / 160000.);
       }
-      back *= .27; wall *= .185; air *= .105;
+      back *= .17; wall *= .16; air *= .105;
 
-      // --- Carcasa: plástico mate, costados que giran, luz de estudio.
+      // --- Carcasa: mate, casi lisa; solo las esquinas verticales toman luz.
       vec2 c = vec2(${(X0 + X1) / 2}., ${TOP}. + 1000.), h = vec2(${(X1 - X0) / 2}., 1000.);
-      float r = 62.;
+      float r = 26.;
       vec2 q = abs(p - c) - h + r;
       float body = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
-      float sx = clamp((p.x - ${X0}.) / 118., 0., 1.), dx = clamp((${X1}. - p.x) / 118., 0., 1.), ty = clamp(-body / 26., 0., 1.);
-      float topw = smoothstep(120., 0., p.y - ${TOP}.);
-      float nx = (dx < 1. ? pow(1. - dx, 1.6) : 0.) - (sx < 1. ? pow(1. - sx, 1.6) : 0.);
-      float ny = -pow(1. - ty, 2.) * topw;
-      float grain = hash(floor(p / 2.2)) - .5;
-      float lum = dot(base, vec3(.2126, .7152, .0722));
-      float lit = mix(.62, .80, smoothstep(.3, .8, lum)) - .30 * nx * nx - .16 * nx - ny * .35 + .20 * smoothstep(900., ${TOP}., p.y) + .10 * band(p.x, 560., 300.) + grain * .035;
-      float sheen = band(nx, -.50, .17) * .85 + band(nx, .55, .13) * .34 + band(nx, -.97, .10) * .25 + band(nx, .97, .08) * .30;
-      sheen += (1. - ty) * (1. - ty) * topw * .55 + .11 * band(p.x, 590., 230.) * smoothstep(1000., 250., p.y);
-      vec3 shell = base * lit * 1.25 + (vec3(.9, .95, 1.) * .055 + base * .32) * sheen * mix(1., .55, smoothstep(.3, .8, lum));
-      // La luz que se escapa del hueco roza la carcasa.
-      float od = max(d, 0.);
-      vec3 spill = wall * (.62 * exp(-od / 17.) + .20 * exp(-od / 62.));
-      shell += spill * (base * .9 + .035) * (1. + .35 * grain);
-      // Canto redondeado del hueco: se hunde (sombra) y el filo agarra brillo.
-      float lipS = smoothstep(17., 0., d);
-      shell *= 1. - .55 * lipS * (.55 + .45 * n.y);
-      float key = .30 + .70 * smoothstep(-.1, 1., -n.y + .25 * -n.x);
-      shell += band(d, 3.2, 2.6) * (wall * .85 * (.35 + .65 * key) + (vec3(.10) + base * .35) * (.25 + .5 * smoothstep(-.2, 1., n.y)));
+      float lum = dot(base, vec3(.2126, .7152, .0722)), pale = smoothstep(.3, .8, lum);
+      float l = max(p.x - ${X0}., 0.), R = max(${X1}. - p.x, 0.), top = p.y - ${TOP}.;
+      float grain = hash(floor(p / 1.6)) - .5;
+      // Luz de ventana, suave, de arriba a la izquierda.
+      float lit = mix(.66, .86, pale) + .10 * (1. - smoothstep(0., 800., p.x)) - .16 * smoothstep(${TOP}., 1000., p.y);
+      lit *= 1. - .50 * exp(-l / 16.) - .16 * band(l, 92., 34.) - .60 * exp(-R / 20.) - .20 * smoothstep(110., 20., R);
+      lit *= 1. + grain * .05;
+      float edge = .75 * band(l, 40., 17.) + .30 * band(R, 34., 12.);
+      vec3 shell = base * lit * 1.2 + (vec3(.030, .032, .035) + base * .16) * edge;
+      shell += vec3(.010, .0105, .011) * (1. - pale) * (1. - smoothstep(0., 700., length(p - vec2(330., 180.))));
+      // Tapa: el canto gris de la rejilla, y la junta debajo.
+      shell = mix(shell, vec3(.13, .134, .14) * (.75 + .35 * band(p.x, 380., 260.)) * mix(1., 1.9, pale), smoothstep(px, -px, top - 9.));
+      shell *= 1. - .65 * band(top, 11., 3.);
+      // Apenas un velo de luz pegado al borde, como en una foto.
+      shell += wall * .014 * exp(-max(d, 0.) / 26.) + wall * .05 * band(d, 1.5, 2.);
 
-      // --- Hueco: paredes a los costados (más finas arriba) y el fondo.
-      // El fondo es la misma forma, más atrás: más angosta y corrida hacia abajo.
-      vec2 b = vec2(488. + (p.x - 488.) / .845, 374. + (p.y - 393.) / .97);
-      float d2 = win(b) * .87, u = clamp(-d / max(d2 - d, 1e-3), 0., 1.), up = smoothstep(.2, 1., -n.y);
-      float ob = open(b), shade = 1. - smoothstep(.45, 1., open(p + vec2(-22., -64.)));
-      vec3 dim = mix(base, vec3(lum), .2) * mix(.13, .045, smoothstep(.2, .8, lum)) + .004;
-      vec3 amb = dim * mix(1., .12, shade);
-      // Pared: oscura en el filo, viva al medio, y se apaga donde toca el fondo.
-      float wp = mix(.45, 1., smoothstep(0., .4, u)) * mix(1., .34, smoothstep(.55, 1., u));
-      vec3 side = amb * 1.5 * (.6 + .4 * u) + wall * 1.75 * wp * (.94 - .06 * n.x);
-      float ao = smoothstep(.40, .99, ob) * .84 + .16;
-      vec3 floorC = amb * (.35 + .65 * ao) + (back * 2.05 + wall * .02) * ao;
-      // El fondo es satinado: refleja apenas la pared encendida de cada lado.
-      floorC += wall * .10 * band(ob, .80, .10) * (1. - smoothstep(.0, .8, up));
-      vec3 hole = mix(floorC, side, smoothstep(-px, px, d2));
-      hole *= 1. - .5 * smoothstep(-6., 0., d);
-      hole *= 1. + grain * .012;
+      // --- Hueco: una sola superficie que baja suave de la pared al fondo.
+      float up = smoothstep(-.05, .95, dir.y) * smoothstep(1., .93, G);
+      float W = 1. - smoothstep(.44, .97, G); W *= W * (1. - up);
+      float F = mix(.04 + .96 * smoothstep(.70, 1., G), 1., up);
+      // De afuera entra poca luz, y el borde de arriba tira sombra.
+      float room = smoothstep(.0, 1., open(p + vec2(-26., -110.))) * smoothstep(380., 900., p.y);
+      vec3 own = mix(base * mix(.24, .035, pale), vec3(lum) * .035, .35) + .0025;
+      // Marcas finas del material, casi invisibles.
+      float line = hash(vec2(floor(p.y / 3.1 + p.x * .012), 7.)) - .5;
+      vec3 hole = own * (.16 + .84 * room) * (.30 + .70 * smoothstep(.5, 1., G)) * (1. + .05 * line);
+      hole += back * F * 1.8 * (1. + .02 * line);
+      hole += wall * W * 1.75;
+      hole += wall * .010 * F;
+      hole *= 1. + grain * .03;
+      hole *= 1. - .35 * smoothstep(-3., 0., d) * up;
 
       vec3 col = mix(film(hole), film(shell), smoothstep(-px * .75, px * .75, d));
       float A = smoothstep(px * .75, -px * .75, body), y = clamp((p.y - ${FADE[0]}.) / ${FADE[1] - FADE[0]}., 0., 1.);
@@ -103,11 +98,11 @@ window.BxDevice = (() => {
       vec2 g = (p - vec2(493., 580.)) / vec2(850., 445.);
       float halo = pow(max(0., 1. - dot(g, g)), 2.4);
       vec3 ge = enc(film(air * 1.3)); float gm = max(ge.r, max(ge.g, ge.b));
-      float ga = gm * halo * mix(.38, .46, dark);
+      float ga = gm * halo * mix(.22, .28, dark);
       vec3 gc = ge / max(gm, 1e-3);
       vec4 res4 = vec4(enc(col) * A + gc * ga * (1. - A), A + ga * (1. - A));
       // Medio nivel de ruido: sin escalones en los degradados.
-      float z = (hash(f) + hash(f + 57.) - 1.) / 255. * step(.002, res4.a);
+      float z = (hash(f) + hash(f + 57.) - 1.) / 255. * smoothstep(0., .03, res4.a);
       res4 += z; o = vec4(min(res4.rgb, res4.a), res4.a);
     }`;
 
