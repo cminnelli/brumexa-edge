@@ -1114,6 +1114,9 @@ app.get('/diag/vad-history', (_req, res) => {
 // GET /diag/wakeword-history — cada evaluación del wake word de los últimos
 // 60s (score, cuánto tardó el modelo, cada cuánto evalúa de verdad) + las
 // últimas detecciones, para la card de /diagnostico. Solo lee memoria.
+// GET /diag/turns — últimos pases de turno: cuándo calló el parlante y cuándo se abrió el mic.
+app.get('/diag/turns', (_req, res) => res.json({ turns: lkSession.getTurns() }));
+
 app.get('/diag/wakeword-history', (_req, res) => {
   res.json({ history: wakewordGate.getHistoryDump(), debug: wakewordGate.getDebugState() });
 });
