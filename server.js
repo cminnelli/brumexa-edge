@@ -141,6 +141,7 @@ const deviceHeartbeat                                  = require('./lib/device-h
 const calibrationHistory                               = require('./lib/calibration-history');
 const { createCalibrationRunner }                      = require('./lib/calibration');
 const leds                                             = require('./lib/leds');
+const volume                                            = require('./lib/volume');
 const soundEffects                                     = require('./lib/sound-effects');
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
@@ -386,6 +387,9 @@ app.get('/setup/config', (_req, res) => {
     apiKey:    getVal('BRUMEXA_API_KEY'),
     micGain:      getVal('MIC_GAIN')      || '4.0',
     speakerGain:  getVal('SPEAKER_GAIN')  || '3.0',
+    // Lo mismo en % (lo que muestra la web): el de la voz, el que está sonando ahora.
+    speakerVolumePct: volume.toPct(lkSession.getSpeakerGain()),
+    notificationVolumePct: volume.toPct(volume.envGain(getVal('NOTIFICATION_VOLUME'), 1), volume.NOTICE_MAX),
     talkThreshold: getVal('MIC_TALK_THRESHOLD_DBFS') || '-25',
     silenceTimeoutMs: getVal('SILENCE_DISCONNECT_MS') || '20000',
     heartbeatIntervalMs: getVal('DEVICE_HEARTBEAT_MS') || '30000',
@@ -553,13 +557,17 @@ async function autoDetectAlsaDevices() {
 app.post('/setup/config', express.json(), async (req, res) => {
   const envFile = path.join(__dirname, '.env');
   const {
-    ragApiUrl, deviceId, apiKey, micGain, speakerGain, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
+    ragApiUrl, deviceId, apiKey, micGain, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
     ledBreathePeriodMs, ledHangoverMs, ledOnsetMs, ledOffsetMs, ledIntensity,
     alsaMicDevice, alsaSpeakerDevice,
     micGateEnabled, micGateAttenuationDb, micPrerollMs, vadThreshold,
-    notificationSoundsEnabled, notificationVolume,
-    apSsid, apPass,
+    notificationSoundsEnabled,
+    apSsid, apPass, speakerVolumePct, notificationVolumePct,
   } = req.body || {};
+  // El volumen puede venir en % (la web) o como ganancia.
+  let { speakerGain, notificationVolume } = req.body || {};
+  if (Number.isFinite(speakerVolumePct))      speakerGain = volume.toGain(speakerVolumePct);
+  if (Number.isFinite(notificationVolumePct)) notificationVolume = volume.toGain(notificationVolumePct, volume.NOTICE_MAX);
 
   // Log genérico de qué se pidió cambiar — sin esto, la única forma de saber
   // qué configuración se tocó era mirar el .env a mano. Oculta apiKey/apPass
@@ -1114,12 +1122,12 @@ app.get('/diag/vad-history', (_req, res) => {
 // GET /diag/wakeword-history — cada evaluación del wake word de los últimos
 // 60s (score, cuánto tardó el modelo, cada cuánto evalúa de verdad) + las
 // últimas detecciones, para la card de /diagnostico. Solo lee memoria.
-// GET /diag/turns — últimos pases de turno: cuándo calló el parlante y cuándo se abrió el mic.
-app.get('/diag/turns', (_req, res) => res.json({ turns: lkSession.getTurns() }));
-
 app.get('/diag/wakeword-history', (_req, res) => {
   res.json({ history: wakewordGate.getHistoryDump(), debug: wakewordGate.getDebugState() });
 });
+
+// GET /diag/turns — últimos pases de turno: cuándo calló el parlante y cuándo se abrió el mic.
+app.get('/diag/turns', (_req, res) => res.json({ turns: lkSession.getTurns() }));
 
 // GET /diag/calibration-history — todas las corridas guardadas (boot +
 // manuales + guiadas), más viejas primero, para graficar la tendencia del
@@ -2067,13 +2075,7 @@ require('./lib/remote-update').onChange(() => deviceHeartbeat.nudge());
 require('./lib/device-health').init({ lkSession, getWifiStatus: getWifiStatusAsync, getNetworkHealth: getWifiNetworkHealth });
 
 // Comandos del agente durante la charla (lib/device-commands.js): volumen,
-// luces y estado. Volumen en % en escala de decibeles (como oye el oído):
-// 100 % = 4× (el tope del slider de Inicio) y cada 10 % son 3 dB menos, así
-// "al 10 %" se oye bajito de verdad (0,18×). Antes era lineal 0,5×–4×: el
-// volumen de siempre (1×) ya era "14 %" y bajar al 10 % casi no se notaba.
-const VOL_MAX_GAIN = 4, VOL_RANGE_DB = 30;
-const _gainToPct = (g) => Math.round(100 + (20 * Math.log10(Math.max(g, 0.01) / VOL_MAX_GAIN)) / VOL_RANGE_DB * 100);
-const _pctToGain = (p) => Math.round(VOL_MAX_GAIN * Math.pow(10, ((p - 100) / 100) * VOL_RANGE_DB / 20) * 100) / 100;
+// luces y estado. El volumen va en %, la misma escala que la web (lib/volume.js).
 function _saveEnv(key, value) {
   const envFile = path.join(__dirname, '.env');
   try {
@@ -2084,9 +2086,9 @@ function _saveEnv(key, value) {
 }
 require('./lib/device-commands').configure({
   pinHash: () => getEnvVal('STAFF_PIN_HASH') || null,   // modo encargado (se lee en vivo)
-  getVolume: () => Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
+  getVolume: () => volume.toPct(lkSession.getSpeakerGain()),
   setVolume: (p) => {
-    const g = _pctToGain(p);
+    const g = volume.toGain(p);
     lkSession.setSpeakerGain(g);
     _saveEnv('SPEAKER_GAIN', g);
   },
@@ -2100,7 +2102,7 @@ require('./lib/device-commands').configure({
       wifi: w.connectedSSID ? { red: w.connectedSSID, señal: w.signal != null ? `${w.signal}%` : null, salud: getWifiNetworkHealth() } : { red: null },
       temperaturaC: tempC,
       encendidaHaceMin: Math.round(require('os').uptime() / 60),
-      volumen: Math.max(0, Math.min(100, _gainToPct(lkSession.getSpeakerGain()))),
+      volumen: volume.toPct(lkSession.getSpeakerGain()),
       luces: Math.round(leds.getIntensity() * 100),
       version: String(require('./lib/device-health').version() || '').slice(0, 7),
     };

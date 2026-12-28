@@ -30,7 +30,7 @@ UX.view('inicio', {
       <section class="tiles" aria-label="Estado" id="tiles"></section>
       <section class="cols">
         ${grp('A mano', card(`
-          ${range({ id: 'm-vol', label: 'Volumen', min: 0.5, max: 4, step: 0.1, value: 3, fmt: (v) => `${(+v).toFixed(1)}×`, infoText: 'Qué tan fuerte suena la voz de Brumexa por el parlante.' })}
+          ${range({ id: 'm-vol', label: 'Volumen', min: 0, max: 100, step: 5, value: 90, fmt: (v) => `${v}%`, infoText: 'Qué tan fuerte suena la voz de Brumexa por el parlante. En 0% no se oye.' })}
           <div class="row"><span class="lbl">Micrófono${info('Apagado, Brumexa no escucha nada: ni su nombre ni lo que le digas. Vuelve a prenderse sola si se reinicia.', 'Micrófono')}</span>${sw('m-mic', true, 'Micrófono')}</div>
         `))}
       </section>`;
@@ -55,11 +55,10 @@ UX.view('inicio', {
 
     // Ajustes "a mano"
     get('/setup/config').then((c) => {
-      const v = parseFloat(c.speakerGain) || 3;
-      el.querySelector('#m-vol').value = v; el.querySelector('#m-vol-v').textContent = `${v.toFixed(1)}×`;
+      el.querySelector('#m-vol').value = c.speakerVolumePct; el.querySelector('#m-vol-v').textContent = `${c.speakerVolumePct}%`;
     }).catch(() => {});
     get('/configuracion/status').then((s) => el.querySelector('#m-mic').setAttribute('aria-checked', String(s.micEnabled !== false))).catch(() => {});
-    wireRange(el, 'm-vol', (v) => `${(+v).toFixed(1)}×`, (v) => save({ speakerGain: v }));
+    wireRange(el, 'm-vol', (v) => `${v}%`, (v) => save({ speakerVolumePct: +v }));
     wireSwitch(el, 'm-mic', async (on) => {
       const r = await post('/configuracion/mic-toggle', { enabled: on });
       if (!r.ok) throw new Error(r.error || 'No se pudo');

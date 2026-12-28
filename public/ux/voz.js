@@ -17,7 +17,7 @@ UX.view('voz', {
         infoText: 'Si nadie habla en este tiempo, termina la charla y vuelve a dormirse. Todo a la izquierda: nunca la termina sola.' },
       { id: 'v-mic', key: 'micGain', label: 'Volumen del micrófono', min: 0, max: 20, step: 0.5, def: 4, fmt: (v) => `${(+v).toFixed(1)}×`, out: (v) => v,
         infoText: 'Cuánto amplifica el micrófono. Subilo si te oye bajito; bajalo si se satura.' },
-      { id: 'v-not', key: 'notificationVolume', label: 'Volumen de avisos', min: 0, max: 3, step: 0.1, def: 1, fmt: (v) => `${(+v).toFixed(1)}×`, out: (v) => v,
+      { id: 'v-not', key: 'notificationVolumePct', label: 'Volumen de avisos', min: 0, max: 100, step: 5, def: 70, fmt: (v) => `${v}%`, out: (v) => +v,
         infoText: 'Qué tan fuerte suenan los avisos (conectada, sin Wi‑Fi, etc.), aparte de la voz de Brumexa.' },
     ];
     el.innerHTML = `

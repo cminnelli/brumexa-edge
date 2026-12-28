@@ -12,20 +12,23 @@ function openAt(peakAt, { lagMs = 200, lastLoudAt = 1000, ambient = 200, until =
   return null;
 }
 
-test('parlante rápido: abre ~0,6 s después, no 1,5', () => {
+test('parlante rápido: abre ~0,2 s después de callar', () => {
   const at = openAt((t) => (t < 1200 ? 8000 : 150));
-  assert.ok(at >= 1500 && at <= 1600, String(at));
+  assert.ok(at >= 1340 && at <= 1400, String(at));
 });
 test('parlante lento: espera a que termine de sonar', () => {
   const at = openAt((t) => (t < 1740 ? 8000 : 150), { lagMs: 740 });
-  assert.ok(at >= 2040 && at <= 2120, String(at));
+  assert.ok(at >= 1880 && at <= 1940, String(at));
 });
 test('una pausa entre palabras no lo abre antes de tiempo', () => {
   // Silencio de 1100 a 1700 y todavía queda voz hasta 1740, con atraso de 740.
   const at = openAt((t) => (t < 1100 || (t > 1700 && t < 1740) ? 8000 : 150), { lagMs: 740 });
-  assert.ok(at > 2000, String(at));
+  assert.ok(at > 1840, String(at));
 });
-test('si se sigue oyendo el parlante, no abre', () => assert.equal(openAt(() => 3000), null));
+test('si le hablan encima del final, abre igual: ya no puede ser el parlante', () => {
+  const at = openAt(() => 3000);
+  assert.ok(at >= 1660 && at <= 1700, String(at));
+});
 test('sin medición, no abre (queda el margen fijo)', () => assert.equal(openAt(() => 100, { lagMs: null }), null));
 test('ambiente ruidoso: el ruido parejo cuenta como silencio', () => assert.ok(openAt((t) => (t < 1200 ? 9000 : 1100), { ambient: 700 })));
 
