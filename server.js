@@ -1115,7 +1115,9 @@ app.get('/diag/mic-level', (_req, res) => {
 // GET /diag/vad-history — volcado crudo de los últimos ~20s de scores de
 // Silero (ver vad-gate.js), para calibrar umbral/cantidad de bloques con
 // datos reales (hablar + golpe en una sola prueba) en vez de a ciegas.
-app.get('/diag/vad-history', (_req, res) => {
+// ?long=1: los últimos 5 min con hora y nivel, para revisar una charla ya terminada.
+app.get('/diag/vad-history', (req, res) => {
+  if (req.query.long) return res.json({ history: vadGate.getLongHistoryDump() });
   // onsets: cuánto tardó cada arranque de voz y cuánto de eso fue esperar a
   // Silero (ver getOnsetDump en lib/mic-speech-gate.js).
   res.json({ history: vadGate.getHistoryDump(), debug: vadGate.getDebugState(), onsets: micGate.getOnsetDump() });
