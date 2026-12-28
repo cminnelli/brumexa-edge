@@ -1654,8 +1654,14 @@ let _agentConfirmed = false;
 lkSession.on('mic-stats',     ({ peak, dbfs }) => {
   const level = peak / 32767;
   _micLevel = { level, peak, updatedAt: Date.now(), source: 'session' };
-  if (_agentConfirmed && Date.now() - _sessionConnectedAt > 2000) leds.speaking(level);
+  _sessionLight(level);
 });
+// En plena charla tu luz entra con la primera palabra: apenas se oye voz, sin
+// esperar al próximo mic-stats ni a la confirmación que necesita el audio.
+function _sessionLight(level) {
+  if (_agentConfirmed && Date.now() - _sessionConnectedAt > 2000) leds.speaking(level, true);
+}
+micGate.onHeard((level) => { if (lkSession.getStatus().micActive) _sessionLight(level); });
 // Luces según el estado nativo del agente (ver 'agent-state' en livekit-session):
 //   thinking  → piensa (también en las repreguntas, no solo en la primera)
 //   speaking  → se queda en "piensa" hasta que el audio suena de verdad en la
