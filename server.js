@@ -1646,8 +1646,8 @@ lkSession.on('mic-stats',     ({ peak, dbfs }) => {
 // Luces según el estado nativo del agente (ver 'agent-state' en livekit-session):
 //   thinking  → piensa (también en las repreguntas, no solo en la primera)
 //   speaking  → se queda en "piensa" hasta que el audio suena de verdad en la
-//               Pi (~0,5 s después); al terminar de hablar, aterriza en "te espera"
-//   listening → te espera (el agente terminó y espera tu repregunta)
+//               Pi (~0,5 s después); en las pausas queda su luz, tenue
+//   listening → te toca, recién cuando el mic se abre de verdad (ver _turnPending)
 // Mientras la Pi graba la primera pregunta ("hey brumexa") o está en reposo,
 // manda ella: el agente todavía no sabe que estás hablando.
 // Te despediste ("chau"): el agente avisa por brumexa.end. Se espera a que la
@@ -1663,28 +1663,36 @@ lkSession.on('agent-end', () => {
     lkSession.rest('goodbye').catch(() => {});
   }, 200);
 });
+// Brumexa terminó y falta que se abra el mic: la luz de "te toca" sale en ese
+// momento, ni antes (se perdía lo que decías) ni después.
+let _turnPending = false;
 lkSession.on('agent-state', (state) => {
+  _turnPending = state === 'listening';
   if (_listen.phase || !lkSession.isActive()) {
     console.log(`[luces] agente ${state} → sin cambio (${_listen.phase ? 'todavía escuchando la pregunta' : 'sin charla'})`);
     return;
   }
-  const wait = lkSession.getSilenceTimeout();
-  console.log(`[luces] agente ${state} → ${{ thinking: 'piensa', speaking: 'piensa hasta que suena, después sigue la voz', listening: 'te espera' }[state] || 'sin cambio'} (estilo ${leds.getStyle()})`);
+  console.log(`[luces] agente ${state} → ${{ thinking: 'piensa', speaking: 'piensa hasta que suena, después sigue la voz', listening: 'te toca apenas se abra el mic' }[state] || 'sin cambio'} (estilo ${leds.getStyle()})`);
   if (state === 'thinking') leds.thinking();
-  else if (state === 'speaking') leds.waiting(wait, { render: false });
-  else if (state === 'listening') leds.waiting(wait);
+  else if (state === 'speaking') leds.answering();
 });
 lkSession.on('speaker-stats', ({ peak }) => {
   // El log ya lo hace lib/livekit-session.js — acá solo sincronizamos el LED
   // (verde) con el volumen real de la voz del agente, mismo patrón que 'mic-stats'.
   // "hey brumexa": la respuesta empezó a sonar → se termina el "pensando".
-  if (_listen.phase === 'thinking' && peak / 32767 > 0.03) { _listen.phase = null; leds.waiting(lkSession.getSilenceTimeout()); }
+  if (_listen.phase === 'thinking' && peak / 32767 > 0.03) { _listen.phase = null; leds.answering(); }
 });
 // Las luces de "Brumexa habla" siguen la voz cuando SUENA, no cuando llega a
 // la Pi (el audio espera hasta ~1 s en la cola del parlante): se muestrea el
 // volumen alineado a la reproducción cada 50 ms.
 setInterval(() => {
-  if (lkSession.isActive()) leds.agentSpeaking(lkSession.speakerPeakAt(Date.now(), 120));
+  if (!lkSession.isActive()) { _turnPending = false; return; }
+  if (_turnPending && !_listen.phase && !lkSession.isSpeakerBusy()) {
+    _turnPending = false;
+    console.log('[luces] te toca (mic abierto)');
+    leds.yourTurn(lkSession.getSilenceTimeout());
+  }
+  leds.agentSpeaking(lkSession.speakerPeakAt(Date.now(), 120));
 }, 50);
 // 'connected' es solo la SALA (room.connect() resuelto) — el agente puede
 // tardar hasta AGENT_DETECT_TIMEOUT_MS más en aparecer (o ni aparecer, y
