@@ -15,7 +15,7 @@ UX.view('voz', {
         infoText: 'Cuánto silencio espera antes de dar por terminada tu frase. Más corto responde antes; muy corto te puede cortar a mitad de frase. Recomendado: 600 ms.' },
       { id: 'v-sil', key: 'silenceTimeoutMs', label: 'Terminar si nadie habla', min: 0, max: 120, step: 5, def: 20, fmt: (v) => (+v ? `${v} s` : 'nunca'), inn: (v) => Math.round((parseInt(v, 10) || 20000) / 1000), out: (v) => Math.round(parseFloat(v) * 1000),
         infoText: 'Si nadie habla en este tiempo, termina la charla y vuelve a dormirse. Todo a la izquierda: nunca la termina sola.' },
-      { id: 'v-mic', key: 'micVolumePct', label: 'Volumen del micrófono', min: 1, max: 100, step: 1, def: 53, fmt: (v) => `${v}%`, out: (v) => +v,
+      { id: 'v-mic', key: 'micVolumePct', label: 'Volumen del micrófono', min: 1, max: 100, step: 1, def: 80, fmt: (v) => `${v}%`, out: (v) => +v,
         infoText: 'Cuánto amplifica el micrófono. Subilo si te oye bajito; bajalo si se satura.' },
       { id: 'v-not', key: 'notificationVolumePct', label: 'Volumen de avisos', min: 0, max: 100, step: 5, def: 70, fmt: (v) => `${v}%`, out: (v) => +v,
         infoText: 'Qué tan fuerte suenan los avisos (conectada, sin Wi‑Fi, etc.), aparte de la voz de Brumexa.' },
