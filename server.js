@@ -389,6 +389,7 @@ app.get('/setup/config', (_req, res) => {
     speakerGain:  getVal('SPEAKER_GAIN')  || '3.0',
     // Lo mismo en % (lo que muestra la web): el de la voz, el que está sonando ahora.
     speakerVolumePct: volume.toPct(lkSession.getSpeakerGain()),
+    micVolumePct: volume.toPct(volume.envGain(getVal('MIC_GAIN'), 4), volume.MIC_MAX),
     notificationVolumePct: volume.toPct(volume.envGain(getVal('NOTIFICATION_VOLUME'), 1), volume.NOTICE_MAX),
     talkThreshold: getVal('MIC_TALK_THRESHOLD_DBFS') || '-25',
     silenceTimeoutMs: getVal('SILENCE_DISCONNECT_MS') || '20000',
@@ -557,15 +558,16 @@ async function autoDetectAlsaDevices() {
 app.post('/setup/config', express.json(), async (req, res) => {
   const envFile = path.join(__dirname, '.env');
   const {
-    ragApiUrl, deviceId, apiKey, micGain, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
+    ragApiUrl, deviceId, apiKey, talkThreshold, silenceTimeoutMs, heartbeatIntervalMs, brumexaColor,
     ledBreathePeriodMs, ledHangoverMs, ledOnsetMs, ledOffsetMs, ledIntensity,
     alsaMicDevice, alsaSpeakerDevice,
     micGateEnabled, micGateAttenuationDb, micPrerollMs, vadThreshold,
     notificationSoundsEnabled,
-    apSsid, apPass, speakerVolumePct, notificationVolumePct,
+    apSsid, apPass, speakerVolumePct, notificationVolumePct, micVolumePct,
   } = req.body || {};
   // El volumen puede venir en % (la web) o como ganancia.
-  let { speakerGain, notificationVolume } = req.body || {};
+  let { speakerGain, notificationVolume, micGain } = req.body || {};
+  if (Number.isFinite(micVolumePct))          micGain = volume.toGain(micVolumePct, volume.MIC_MAX);
   if (Number.isFinite(speakerVolumePct))      speakerGain = volume.toGain(speakerVolumePct);
   if (Number.isFinite(notificationVolumePct)) notificationVolume = volume.toGain(notificationVolumePct, volume.NOTICE_MAX);
 
