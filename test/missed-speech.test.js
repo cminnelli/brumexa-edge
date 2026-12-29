@@ -20,6 +20,12 @@ test('contesta: no pide nada', () => {
 test('empezó a pensar y lo descartó: pide que repitas', () => {
   assert.deepEqual(run((t) => ({ voice: between(t, 1000, 3000), thinking: between(t, 3500, 5000) })), [7750]);
 });
+test('algo que parecía voz y no entró: también pide que repitas', () => {
+  const w = createMissedSpeech(), quiet = { voice: false, thinking: false, sounding: false };
+  w.feed({ at: 0, ...quiet }); w.doubt(1000);
+  assert.equal(w.feed({ at: 3900, ...quiet }), false);
+  assert.equal(w.feed({ at: 4000, ...quiet }), true);
+});
 test('una tos no cuenta', () => {
   assert.deepEqual(run((t) => ({ voice: between(t, 1000, 1750) })), []);
 });

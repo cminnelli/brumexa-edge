@@ -19,7 +19,8 @@ function run(t, { score, level, ticks, on = true, muted = false }) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: (clock += 60000) });
   blocks = [];
   gate.setDoubtfulVoice(on);
-  let opened = false;
+  let opened = false, doubts = 0;
+  gate.onDoubt(() => doubts++);
   for (let i = 0; i < ticks; i++) {
     t.mock.timers.tick(100);
     for (let k = 0; k < 3; k++) blocks.push({ t: Date.now() - k * 32, score: k === 1 ? score / 2 : score });
@@ -29,13 +30,15 @@ function run(t, { score, level, ticks, on = true, muted = false }) {
   for (let i = 0; i < 25; i++) { t.mock.timers.tick(100); gate.feed(0.001); }
   assert.equal(gate.isVoiceActive(), false, 'tiene que volver a cerrarse');
   gate.setDoubtfulVoice(false);
-  return { opened, held };
+  return { opened, held, doubts };
 }
 
 test('voz dudosa sostenida: entra y se mantiene hasta que termina', (t) => {
-  assert.deepEqual(run(t, { score: 0.3, level: 0.12, ticks: 22 }), { opened: true, held: true });
+  assert.deepEqual(run(t, { score: 0.3, level: 0.12, ticks: 22 }), { opened: true, held: true, doubts: 0 });
 });
 test('muy corta: no entra', (t) => assert.equal(run(t, { score: 0.3, level: 0.12, ticks: 4 }).opened, false));
+test('corta y dudosa: no entra, pero avisa', (t) => assert.equal(run(t, { score: 0.3, level: 0.12, ticks: 4 }).doubts, 1));
+test('ruido corto: ni entra ni avisa', (t) => assert.equal(run(t, { score: 0.02, level: 0.2, ticks: 4 }).doubts, 0));
 test('ruido fuerte (Silero en cero): no entra', (t) => assert.equal(run(t, { score: 0.02, level: 0.2, ticks: 40 }).opened, false));
 test('gente lejos, bajita: no entra', (t) => assert.equal(run(t, { score: 0.3, level: 0.005, ticks: 40 }).opened, false));
 test('fuera de una charla queda como siempre', (t) => assert.equal(run(t, { score: 0.3, level: 0.12, ticks: 22, on: false }).opened, false));

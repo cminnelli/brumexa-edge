@@ -1743,6 +1743,7 @@ setInterval(() => {
 
 // Hablaste y no reaccionó: que pida que repitas (ver lib/missed-speech.js).
 const missedSpeech = createMissedSpeech();
+micGate.onDoubt(() => missedSpeech.doubt(Date.now()));
 setInterval(() => {
   const talking = lkSession.isActive() && !_listen.phase && !lkSession.isTeamWaiting();
   micGate.setDoubtfulVoice(talking);
