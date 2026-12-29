@@ -147,6 +147,7 @@ const ragAuth                                          = require('./lib/rag-auth
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
 const { createAnswerWatch, answerLimitMs } = require('./lib/answer-watch');
+const { createMissedSpeech } = require('./lib/missed-speech');
 const { createConnections }                              = require('./lib/connections');
 const businessData                                       = require('./lib/business-data');
 const voicePrompts                                       = require('./lib/voice-prompts');
@@ -1739,6 +1740,20 @@ setInterval(() => {
   _connErrorSaid = false;   // le hablaron y no hubo respuesta: se avisa siempre
   lkSession.stop('no-answer').catch(() => {});
 }, 250);
+
+// Hablaste y no reaccionó: que pida que repitas (ver lib/missed-speech.js).
+const missedSpeech = createMissedSpeech();
+setInterval(() => {
+  const talking = lkSession.isActive() && !_listen.phase && !lkSession.isTeamWaiting();
+  micGate.setDoubtfulVoice(talking);
+  if (!talking) { missedSpeech.reset(); return; }
+  if (!missedSpeech.feed({ at: Date.now(), voice: micGate.isVoiceActive(), thinking: _agentState === 'thinking', sounding: lkSession.isSpeakerBusy() })) return;
+  const lp = lkSession.room?.localParticipant;
+  if (!lp) return;
+  console.log('[voz] oí que hablabas pero no se entendió → le pido que repitas');
+  lp.sendText('{}', { topic: 'brumexa.missed' }).catch((e) => console.warn('[voz] no se pudo pedir que repitas:', e.message));
+}, 250);
+
 // 'connected' es solo la SALA (room.connect() resuelto) — el agente puede
 // tardar hasta AGENT_DETECT_TIMEOUT_MS más en aparecer (o ni aparecer, y
 // disparar un reintento). El cometa tiene que seguir hasta la conexión
