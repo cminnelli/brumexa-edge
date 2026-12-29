@@ -1373,12 +1373,12 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
   // Los MAX_CONNECT_ATTEMPTS intentos fallaron — sin esto, un fallo acá
   // (token rechazado, timeout, lo que sea) dejaba las luces en "conectando"
   // para siempre y el mic idle nunca se reanudaba — visto en producción de
-  // verdad, no es hipotético. brumexaError() ya hace la vuelta suave sola
+  // verdad, no es hipotético. La luz queda en "sin servidor" (_failLight)
   // (pulso rojo, después funde a la respiración normal).
   startMicMonitor();
   // Se avisa siempre, aunque todavía no hayas preguntado nada.
   _listenReset();
-  leds.brumexaError(4000);
+  _failLight();
   _sayConnectionError();
   throw lastError;
 }
@@ -1388,6 +1388,12 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
 // "No me pude conectar": una sola vez por corte (2026-11-11). Si la siguen
 // llamando sin conexión, solo se pone roja. Se rearma cuando la conexión vuelve
 // a andar (una charla que conecta, o la API que vuelve a responder).
+// Luz de "no pude": roja si falta el Wi-Fi; si no, la misma morada de "sin
+// servidor", que queda hasta que Brumexa vuelva a contestar.
+function _failLight() {
+  if (_offlineReason() === 'wifi') leds.brumexaError(4000);
+  else leds.answerFailed();
+}
 let _connErrorSaid = false;
 function _connectionWorks() { _connErrorSaid = false; }
 function _sayConnectionError() {
@@ -1507,7 +1513,8 @@ function _wakeOffline(reason) {
   if (Date.now() < _offlineWakeUntil) return;   // ya está avisando / reintentando
   _offlineWakeUntil = Date.now() + 5000;
   console.log(`[wake] sin ${reason === 'wifi' ? 'Wi-Fi' : 'servidor'} → aviso de error`);
-  leds.brumexaError(4000);
+  if (reason === 'wifi') leds.brumexaError(4000);
+  else leds.answerFailed();
   _sayConnectionError();
   if (reason === 'wifi') reconnectWifiNow().catch(e => console.warn('[wake] reintento Wi-Fi:', e.message));
 }
@@ -1700,6 +1707,7 @@ lkSession.on('agent-state', (state) => {
   else if (state === 'speaking') leds.answering();
 });
 lkSession.on('speaker-stats', ({ peak }) => {
+  if (peak / 32767 > 0.03 && lkSession.isActive()) leds.answerOk();   // contestó: anda de nuevo
   // El log ya lo hace lib/livekit-session.js — acá solo sincronizamos el LED
   // (verde) con el volumen real de la voz del agente, mismo patrón que 'mic-stats'.
   // "hey brumexa": la respuesta empezó a sonar → se termina el "pensando".
@@ -1767,7 +1775,12 @@ lkSession.on('agent-audio',   () => {
   _sendQuestionWhenReady();
   _startQuestionStream();
 });
-lkSession.on('error',         e => { console.error('[lk-session-evt] error:', e.message); leds.brumexaError(4000); startMicMonitor(); });
+lkSession.on('error', e => {
+  console.error('[lk-session-evt] error:', e.message);
+  if (lkSession.getStatus().status !== 'error') leds.brumexaError(4000);   // parlante o mic
+  else if (!_preBusy) _failLight();                                        // no pudo conectar (la pre-conexión falla callada)
+  startMicMonitor();
+});
 // _isReconnecting en lkSession vuelve a false apenas la SALA reconecta
 // (room.connect() de start() resuelto), no cuando el agente confirma — así
 // que este evento es la única señal de "arrancó un nuevo intento" que llega
@@ -1826,7 +1839,7 @@ lkSession.on('disconnected',  d => {
   if (d.reason === 'retry') return;   // intento fallido de startSession: avisa startSession al final
   if (d.reason === 'dropped' || d.reason === 'no-answer') {
     _listenReset();
-    leds.brumexaError(4000);
+    _failLight();
     startMicMonitor();
     _sayConnectionError();
     return;
@@ -1848,7 +1861,7 @@ lkSession.on('disconnected',  d => {
 lkSession.on('agent-dead',    () => {
   _listenReset();
   _listen.silentEnd = true;   // el stop() que sigue no suena "desconectado": acá va la frase de error
-  leds.brumexaError(4000);
+  _failLight();
   startMicMonitor();
   // agent-dead llega ANTES de que lkSession se cierre (y el cierre mata el
   // aplay): la frase espera a que termine de cerrarse, hasta 5 s.
@@ -1880,7 +1893,7 @@ app.post('/session/start', express.json(), async (req, res) => {
     }
     console.error(`[session/start:${reqId}] ✘ FAIL  total=${Date.now()-t0}ms  ${err.message}`);
     if (err.stack) console.error(err.stack);
-    leds.brumexaError(4000);  // rojo 4s, luego vuelve al breathe
+    _failLight();
     res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -1908,6 +1921,7 @@ app.get('/panel/status', async (_req, res) => {
   const state = offline === 'wifi' ? 'no-wifi'
     : offline === 'server' ? 'no-server'
     : talking ? 'talking'
+    : leds.hasAnswerFailed() ? 'no-answer'
     : getWifiNetworkHealth() === 'weak' ? 'weak-wifi'
     : 'ready';
   const last = leds.getRenderDiagnostics().lastRender;
@@ -1946,6 +1960,7 @@ app.get('/panel/live', (_req, res) => {
     spk: Math.round(spk * 1000) / 1000,
     micEnabled: st.micEnabled,
     offline: _offlineReason(),
+    answerFailed: leds.hasAnswerFailed(),
     led: leds.getMoment(),
   });
 });

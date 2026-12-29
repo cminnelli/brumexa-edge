@@ -165,9 +165,9 @@
       paint();
     });
     // Chip de estado: lo mismo que /panel/status, cada 5 s, en todas las pantallas.
-    const LBL = { ready: ['ok', 'En línea'], talking: ['on', 'Charlando'], 'weak-wifi': ['warn', 'Wi‑Fi débil'], 'no-server': ['bad', 'Sin servidor'], 'no-wifi': ['bad', 'Sin Wi‑Fi'] };
+    const LBL = { ready: ['ok', 'En línea'], talking: ['on', 'Charlando'], 'weak-wifi': ['warn', 'Wi‑Fi débil'], 'no-server': ['bad', 'Sin servidor'], 'no-answer': ['bad', 'Sin respuesta'], 'no-wifi': ['bad', 'Sin Wi‑Fi'] };
     // Aviso emergente cuando cambia algo importante (no en la primera lectura).
-    const NOTE = { 'no-wifi': ['Brumexa se quedó sin Wi‑Fi', true], 'no-server': ['Brumexa perdió la conexión con el servidor', true], 'weak-wifi': ['El Wi‑Fi de Brumexa está débil', true] };
+    const NOTE = { 'no-wifi': ['Brumexa se quedó sin Wi‑Fi', true], 'no-server': ['Brumexa perdió la conexión con el servidor', true], 'no-answer': ['Brumexa no pudo contestar', true], 'weak-wifi': ['El Wi‑Fi de Brumexa está débil', true] };
     const chip = document.getElementById('status-chip');
     let lastState = null, lastOffline = false;
     const tick = async () => {

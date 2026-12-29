@@ -16,6 +16,7 @@ UX.view('inicio', {
       speak:      { tag: 'Hablando',    title: 'Brumexa te responde',   sub: 'Mientras habla no te escucha: esperá a que termine.' },
       'no-wifi':  { tag: 'Sin Wi‑Fi',   title: 'Sin Wi‑Fi',             sub: 'Revisá la red en Conexión.' },
       'no-server':{ tag: 'Sin servidor', title: 'Sin servidor',         sub: 'Hay Wi‑Fi, pero no llega a la nube de Brumexa. Se reconecta sola.' },
+      'no-answer':{ tag: 'Sin respuesta', title: 'No pudo contestar',  sub: 'En la última charla no llegó la respuesta. Decí "Hey Brumexa" para probar de nuevo.' },
     };
     el.innerHTML = `
       <section class="hero">
@@ -67,7 +68,7 @@ UX.view('inicio', {
 
     function actions(p) {
       const acts = el.querySelector('#acts');
-      const key = p === 'sleep' ? 'sleep' : ['no-wifi', 'no-server'].includes(p) ? 'off' : 'on';
+      const key = p === 'sleep' || p === 'no-answer' ? 'sleep' : ['no-wifi', 'no-server'].includes(p) ? 'off' : 'on';
       if (acts.dataset.k === key) return;
       acts.dataset.k = key;
       if (key === 'sleep') acts.innerHTML = '<button type="button" class="btn pri" data-a="wake">Despertar</button>';
@@ -90,10 +91,10 @@ UX.view('inicio', {
 
     every(250, async () => {
       const lv = await get('/panel/live');
-      const p = lv.offline === 'wifi' ? 'no-wifi' : lv.offline === 'server' && lv.phase === 'sleep' ? 'no-server' : lv.phase;
+      const p = lv.offline === 'wifi' ? 'no-wifi' : lv.offline === 'server' && lv.phase === 'sleep' ? 'no-server' : lv.answerFailed && lv.phase === 'sleep' ? 'no-answer' : lv.phase;
       if (p !== phase) { phase = p; since = Date.now(); }
       const s = STATES[p] || STATES.sleep;
-      const active = !['sleep', 'no-wifi', 'no-server'].includes(p);
+      const active = !['sleep', 'no-wifi', 'no-server', 'no-answer'].includes(p);
       const secs = Math.floor((Date.now() - since) / 1000);
       el.querySelector('#h-tag').innerHTML = `${esc(s.tag)}${active ? ` <span class="mono" style="letter-spacing:0">· ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>` : ''}`;
       const muted = lv.micEnabled === false;
@@ -110,7 +111,7 @@ UX.view('inicio', {
       else if (heard) wave.push({ v: Math.max(0.3, mic), kind: 'local' });
       else wave.push({ v: 0, kind: 'idle' });
 
-      const led = { connecting: 'conecta', 'no-wifi': 'sin-wifi', 'no-server': 'sin-servidor' }[p] || lv.led?.state || 'dormida';
+      const led = { connecting: 'conecta', 'no-wifi': 'sin-wifi', 'no-server': 'sin-servidor', 'no-answer': 'sin-servidor' }[p] || lv.led?.state || 'dormida';
       const level = led === 'habla' ? spk : led === 'vos' ? mic : 0;
       orb.set({ mode: window.LedSim.orbMode(led), amp: level });
       strip?.to(led, led === lv.led?.state ? lv.led.t : 0, { waitMs: lv.led?.waitMs });
