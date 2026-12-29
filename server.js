@@ -146,6 +146,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
+const { createAnswerWatch, answerLimitMs } = require('./lib/answer-watch');
 const { createConnections }                              = require('./lib/connections');
 const businessData                                       = require('./lib/business-data');
 const voicePrompts                                       = require('./lib/voice-prompts');
@@ -1413,7 +1414,7 @@ const _listen = { phase: null, question: null, cancelled: false, silentEnd: fals
 function _listenReset() {
   questionCapture.cancel();
   lkSession.setCapturing(false);
-  _listen.phase = null; _listen.question = null; _listen.cancelled = false; _listen.streamP = null; _listen.warm = false; _listen.greet = false;
+  _listen.phase = null; _listen.question = null; _listen.cancelled = false; _listen.streamP = null; _listen.warm = false; _listen.greet = false; _listen.asked = false;
 }
 
 // Pregunta en vivo (2026-11-09): apenas el agente está, se le manda lo
@@ -1450,6 +1451,7 @@ async function _finishQuestionStream(raw) {
 // La pregunta llegó al agente: se mide y el mic pasa a la sesión (repreguntas).
 function _questionDelivered(raw) {
   latencyMarks.mark(_listen.warm ? 'piVoiceSent' : 'startup.questionSent');
+  _listen.asked = true;
   let peak = 0;
   for (let i = 0; i + 1 < raw.length; i += 2) { const a = Math.abs(raw.readInt16LE(i)); if (a > peak) peak = a; }
   peak = Math.min(32767, peak * lkSession.getMicGain());
@@ -1469,7 +1471,7 @@ function _greetWhenReady() {
   const lp = lkSession.room?.localParticipant;
   if (!lp) return;
   lp.sendText('{}', { topic: 'brumexa.greet' })
-    .then(() => { console.log('[wake] le pedí al agente que salude'); return stopMicMonitor(); })
+    .then(() => { console.log('[wake] le pedí al agente que salude'); _listen.asked = true; return stopMicMonitor(); })
     .then(() => lkSession.publishMic())
     .catch(e => { console.warn('[wake] no se pudo pedir el saludo:', e.message); if (_listen.phase === 'thinking') { _listen.phase = null; leds.idle(); } });
 }
@@ -1715,6 +1717,21 @@ setInterval(() => {
   }
   leds.agentSpeaking(lkSession.speakerPeakAt(Date.now(), 120));
 }, 50);
+// Preguntaste y el agente está, pero no contesta (OpenAI sin saldo o caído):
+// se cierra la charla con la frase de error, en vez de dormirse callada. La
+// sala se cierra del todo para que la próxima vez arranque un agente nuevo.
+const ANSWER_TIMEOUT_MS = parseInt(getEnvVal('ANSWER_TIMEOUT_MS') || '12000', 10) || 12000;
+const answerWatch = createAnswerWatch();
+setInterval(() => {
+  const first = _listen.phase === 'thinking' && _listen.asked;
+  const again = !_listen.phase && _agentState === 'thinking';
+  const waiting = lkSession.isActive() && !lkSession.isTeamWaiting() && (first || again);
+  const limitMs = answerLimitMs(ANSWER_TIMEOUT_MS, lkSession.getSilenceTimeout());
+  if (!answerWatch.feed({ at: Date.now(), waiting, sounding: lkSession.isSpeakerBusy(), limitMs })) return;
+  console.warn(`[wake] el agente está pero no contestó en ${limitMs / 1000} s → aviso de error`);
+  _connErrorSaid = false;   // le hablaron y no hubo respuesta: se avisa siempre
+  lkSession.stop('no-answer').catch(() => {});
+}, 250);
 // 'connected' es solo la SALA (room.connect() resuelto) — el agente puede
 // tardar hasta AGENT_DETECT_TIMEOUT_MS más en aparecer (o ni aparecer, y
 // disparar un reintento). El cometa tiene que seguir hasta la conexión
@@ -1807,7 +1824,7 @@ lkSession.on('disconnected',  d => {
     return;
   }
   if (d.reason === 'retry') return;   // intento fallido de startSession: avisa startSession al final
-  if (d.reason === 'dropped') {
+  if (d.reason === 'dropped' || d.reason === 'no-answer') {
     _listenReset();
     leds.brumexaError(4000);
     startMicMonitor();
