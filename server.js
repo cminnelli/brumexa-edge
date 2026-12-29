@@ -1373,8 +1373,7 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
   // Los MAX_CONNECT_ATTEMPTS intentos fallaron — sin esto, un fallo acá
   // (token rechazado, timeout, lo que sea) dejaba las luces en "conectando"
   // para siempre y el mic idle nunca se reanudaba — visto en producción de
-  // verdad, no es hipotético. La luz queda en "sin servidor" (_failLight)
-  // (pulso rojo, después funde a la respiración normal).
+  // verdad, no es hipotético. La luz queda en "sin servidor" (_failLight).
   startMicMonitor();
   // Se avisa siempre, aunque todavía no hayas preguntado nada.
   _listenReset();
@@ -1821,7 +1820,7 @@ lkSession.on('disconnected',  d => {
   if (d.reason === 'warm-timeout' || d.reason === 'restart') { _restingRoom = false; _listenReset(); startMicMonitor(); return; }
   console.log('[lk-session-evt] disconnected:', d.reason);
   if (lkSession.getStatus().isReconnecting) {
-    leds.connecting();
+    if (!_listen.phase) leds.connecting();   // preguntando: sigue "te escucha" / "piensa", el reintento no se nota
     return;
   }
   // La sala avisa con un número (DisconnectReason de LiveKit); stop() avisa
