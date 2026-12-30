@@ -41,8 +41,7 @@ UX.view('inicio', {
     // recién prendida) no se muestran.
     const LINKS = [
       ['Ver sus charlas', 'Qué le preguntaron y cómo terminó', (a) => ['/sessions', { equipo: a.deviceId }]],
-      ['Cambiar quién atiende', 'El agente y el nombre de esta Brumexa', (a) => [`/devices/${encodeURIComponent(a.deviceId)}`, { editar: '1' }]],
-      ['Enseñarle algo nuevo', 'Precios, preguntas frecuentes, documentos', () => ['/knowledge/importar', {}]],
+      ['Configurar Brumexa', 'Quién atiende, su nombre, volumen y luces', (a) => [`/devices/${encodeURIComponent(a.deviceId)}`, {}]],
     ];
     get('/panel/admin').then(({ admin: a }) => {
       if (!a) return;
