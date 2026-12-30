@@ -1295,10 +1295,10 @@ function _withTimeout(promise, ms, message) {
 function _sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 async function _connectOnce({ micDevice, speakerDevice, listenFirst }) {
-  const { token, roomName, serverUrl: url, errorEtag, offlineEtag } = await _withTimeout(
+  const { token, roomName, serverUrl: url, errorEtag, phraseEtags } = await _withTimeout(
     requestRoomToken({ listenFirst }), CONNECT_TIMEOUT_MS, 'Timeout pidiendo token (30s)'
   );
-  localGreeting.noteEtags({ error: errorEtag, offline: offlineEtag });
+  localGreeting.noteEtags(phraseEtags || { error: errorEtag });
   lastKnownLivekitUrl = url;
   latencyMarks.mark('startup.tokenOk');
 
@@ -1403,7 +1403,7 @@ async function _sayConnectionError({ agentDown = false } = {}) {
   _connErrorSaid = true;
   // agentDown: el propio agente avisó que no puede, así que internet hay.
   const offline = !agentDown && (_offlineReason() === 'wifi' || !(await hasInternet()));
-  const phrase = localGreeting.get(offline ? 'offline' : 'error') || localGreeting.get('error');
+  const phrase = (offline && localGreeting.next('offline')) || localGreeting.next('error');
   if (!phrase) { _connErrorSaid = false; return; }
   const speakerDevice = getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker';
   console.log(`[greeting] ${offline ? 'sin internet' : 'no responde el servidor o el agente'} → "${phrase.text}"`);
