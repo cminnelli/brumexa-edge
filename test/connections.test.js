@@ -121,3 +121,23 @@ test('dos cambios a la vez: el segundo se rechaza', async () => {
   await assert.rejects(s.c.use(slot, PC), /Ya se está cambiando/);
   await first;
 });
+
+test('probar usa lo que está escrito, no lo guardado, y no cambia nada', async () => {
+  const s = setup({ [LOCAL]: { [`pi|${K(3)}`]: true } }, { RAG_API_URL: LOCAL, BRUMEXA_API_KEY: K(2) });   // la guardada (2) ya no sirve
+  const { slot } = await s.c.save({ name: 'Local', url: LOCAL, deviceId: 'pi', fromCurrent: true });
+  const before = { ...s.env }, form = { slot, name: 'Local', url: LOCAL, deviceId: 'pi' };
+  assert.deepEqual(await s.c.test({ ...form, apiKey: K(3) }, PC), { inUse: false });
+  await assert.rejects(s.c.test({ ...form, apiKey: '' }, PC), /rechazó la clave/);   // vacía = la guardada
+  await assert.rejects(s.c.test({ ...form, apiKey: K(4) }, PC), /rechazó la clave/);
+  await assert.rejects(s.c.test({ ...form, apiKey: 'brx_corta' }, PC), /incompleta/);
+  assert.deepEqual(s.env, before);
+  assert.deepEqual(s.connected, []);
+});
+
+test('probar los datos en uso avisa que son los mismos; una nueva no se guarda', async () => {
+  const s = setup(both);
+  const { slot } = await s.c.save({ name: 'Hosteado', url: HOSTED, deviceId: 'pi', fromCurrent: true });
+  assert.deepEqual(await s.c.test({ slot, url: HOSTED, deviceId: 'pi', apiKey: '' }, PC), { inUse: true });
+  assert.deepEqual(await s.c.test({ ...local, name: '' }, PC), { inUse: false });
+  assert.deepEqual(s.names(), ['Hosteado*']);
+});

@@ -98,8 +98,8 @@ function cuenta(el, which = 'actual') {
       <div class="row"><span class="lbl"><label for="a-key">Clave del equipo</label>${info('Se genera en el admin de ese servidor: Dispositivos → tu equipo → Credenciales y provisión. Cada servidor tiene la suya. Empieza con "brx_" y tiene 68 caracteres. Una vez guardada, no se muestra más.', 'la clave del equipo')}</span>
         <input id="a-key" class="inp mono" type="password" spellcheck="false" autocomplete="off" placeholder="${v.hasKey ? 'Guardada (sin cambios)' : 'brx_…'}"></div>`)}
       <div class="btns">${inUse
-        ? '<button type="button" class="btn pri" id="a-save">Guardar</button><button type="button" class="btn" id="a-test">Probar conexión</button>'
-        : '<button type="button" class="btn pri" id="a-connect">Guardar y usar esta</button><button type="button" class="btn" id="a-save">Solo guardar</button>'}
+        ? '<button type="button" class="btn pri" id="a-save">Guardar</button>'
+        : '<button type="button" class="btn pri" id="a-connect">Guardar y usar esta</button><button type="button" class="btn" id="a-save">Solo guardar</button>'}<button type="button" class="btn" id="a-test">Probar conexión</button>
         ${conn && !inUse ? '<button type="button" class="btn out-red" id="a-del">Borrar</button>' : ''}</div>
       <p class="msg" id="a-msg" role="status"></p>`;
 
@@ -109,11 +109,13 @@ function cuenta(el, which = 'actual') {
     // Si mientras tanto te fuiste a otra pantalla, no te trae de vuelta.
     const done = (t) => { toast(t); if (el.isConnected) location.hash = '#/conexion'; };
 
+    const form = () => ({ slot, fromCurrent: inUse && !slot, name: $('#a-name').value.trim(), url: $('#a-url').value.trim(), deviceId: $('#a-id').value.trim(), apiKey: $('#a-key').value.trim() });
+
     async function save(connect) {
       lock(true); msg(connect || inUse ? SLOW : '');
       try {
-        const name = $('#a-name').value.trim();
-        const r = await ask('/setup/connections', { slot, fromCurrent: inUse && !slot, name, url: $('#a-url').value.trim(), deviceId: $('#a-id').value.trim(), apiKey: $('#a-key').value.trim() });
+        const data = form(), name = data.name;
+        const r = await ask('/setup/connections', data);
         if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
         slot = r.slot;   // si después no conecta, reintentar no crea otra
         if (connect) {
@@ -127,10 +129,13 @@ function cuenta(el, which = 'actual') {
     $('#a-save').addEventListener('click', () => save(false));
     $('#a-connect')?.addEventListener('click', () => save(true));
     $('#a-here')?.addEventListener('click', () => { $('#a-url').value = data.thisComputer; });
-    $('#a-test')?.addEventListener('click', async () => {
+    // Prueba lo que está escrito, sin guardarlo. La sala de voz solo se puede
+    // probar con los datos que Brumexa ya está usando.
+    $('#a-test').addEventListener('click', async () => {
       lock(true); msg(SLOW);
       try {
-        const auth = await post('/configuracion/force-auth'); if (!auth.ok) throw new Error(auth.error || 'Falló la autenticación');
+        const r = await ask('/setup/connections/test', form()); if (!r.ok) throw new Error(r.error || 'No se pudo probar');
+        if (!r.inUse) { msg(`Funciona: el servidor aceptó estos datos. Todavía no están guardados: tocá "${$('#a-connect') ? 'Guardar y usar esta' : 'Guardar'}".`); lock(false); return; }
         const tok = await post('/configuracion/force-token'); if (!tok.ok) throw new Error(tok.error || 'Falló el permiso para la sala de voz');
         msg('Conectada: el servidor y la sala de voz responden.');
       } catch (e) { msg(e instanceof TypeError ? NO_ANSWER : e.message, true); }

@@ -501,6 +501,7 @@ const _connectionRoute = (fn) => async (req, res) => {
 const _noTalk = () => { if (lkSession.isActive()) throw new Error('Hay una charla en curso: probá cuando termine.'); };
 app.get('/setup/connections', (req, res) => res.json(connections.list(req.socket.remoteAddress)));
 app.post('/setup/connections', express.json(), _connectionRoute((b, ip) => { _noTalk(); return connections.save(b, ip); }));
+app.post('/setup/connections/test', express.json(), _connectionRoute((b, ip) => connections.test(b, ip)));
 app.post('/setup/connections/use', express.json(), _connectionRoute((b, ip) => { _noTalk(); return connections.use(b.slot, ip); }));
 app.post('/setup/connections/remove', express.json(), _connectionRoute((b) => connections.remove(b.slot)));
 
