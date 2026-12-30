@@ -29,7 +29,7 @@ UX.view('inicio', {
         <div class="btns" id="acts" style="justify-content:center;margin-top:8px"></div>
       </section>
       <section class="tiles" aria-label="Estado" id="tiles"></section>
-      <section class="cols">
+      <section class="cols even">
         ${grp('A mano', card(`
           ${range({ id: 'm-vol', label: 'Volumen', min: 0, max: 100, step: 5, value: 90, fmt: (v) => `${v}%`, infoText: 'Qué tan fuerte suena la voz de Brumexa por el parlante. En 0% no se oye.' })}
           <div class="row"><span class="lbl">Micrófono${info('Apagado, Brumexa no escucha nada: ni su nombre ni lo que le digas. Vuelve a prenderse sola si se reinicia.', 'Micrófono')}</span>${sw('m-mic', true, 'Micrófono')}</div>
