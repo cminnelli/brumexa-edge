@@ -470,6 +470,7 @@ app.post('/setup/custom-colors', express.json(), (req, res) => {
 function _useCredentials({ ragApiUrl, deviceId, apiKey }) {
   ragAuth.setCredentials({ ragApiUrl, deviceId, apiKey });
   setTokenCredentials({ ragApiUrl, deviceId });
+  deviceHeartbeat.reconnect();   // en línea en el servidor nuevo, y los accesos de Inicio van a su admin
   // Otro negocio/dispositivo → otro agente y otro saludo: bajarlo ya.
   setTimeout(() => localGreeting.refresh(), 2000);
   // La sala en reposo (pre-conectada o de la charla anterior) es del servidor

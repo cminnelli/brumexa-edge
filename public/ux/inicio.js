@@ -43,15 +43,18 @@ UX.view('inicio', {
       ['Ver sus charlas', 'Qué le preguntaron y cómo terminó', (a) => ['/sessions', { equipo: a.deviceId }]],
       ['Configurar Brumexa', 'Quién atiende, su nombre, volumen y luces', (a) => [`/devices/${encodeURIComponent(a.deviceId)}`, {}]],
     ];
-    get('/panel/admin').then(({ admin: a }) => {
-      if (!a) return;
+    let shown = null;
+    every(5000, async () => {   // se relee: cambia con la conexión elegida
+      const { admin: a } = await get('/panel/admin');
+      if (JSON.stringify(a) === shown) return;
+      shown = JSON.stringify(a);
       const box = el.querySelector('#adm');
-      box.innerHTML = grp('En el admin', card(LINKS.map(([t, s, to]) => {
+      box.hidden = !a;
+      box.innerHTML = !a ? '' : grp('En el admin', card(LINKS.map(([t, s, to]) => {
         const [path, q] = to(a);
         return `<a class="row link" target="_blank" rel="noopener" href="${esc(`${a.url}${path}?${new URLSearchParams({ negocio: a.businessId, ...q })}`)}"><span class="stack"><span>${t}</span><span>${s}</span></span>${UX.CHEV}</a>`;
       }).join('')));
-      box.hidden = false;
-    }).catch(() => {});
+    });
 
     const orb = window.BxOrb(el.querySelector('#orb'));
     UX.onLeave(() => orb.stop());
