@@ -42,20 +42,18 @@ UX.view('luz', {
       for (const r of A.schemes.roles) { const c = preset?.leds?.[r.key]; A.leds[r.key] = c ? { hue: c.hue, sat: c.sat ?? 1 } : { hue: null, sat: 0 }; }
     }
     const voiceLevel = (t, endMs) => (t > endMs ? Math.max(0, 1 - (t - endMs) / 400) * 0.2 : Math.pow(Math.abs(Math.sin(t / 165)), 0.9) * (0.55 + 0.45 * Math.sin(t / 900)));
-    // La tira (device.js) y el orbe salen del mismo cálculo (LedSim.mirror): 15 colores a
+    // La luz de la vista previa (device.js) sale de LedSim.mirror: 15 colores a
     // lo largo de la tira, los pares son los 8 LEDs. "look" lee lo elegido en vivo.
     const N = 15, light = new Float32Array(N * 3);
     const look = { get leds() { return A.leds; }, get style() { return A.styleKey; }, get breatheMs() { return A.breatheMs; } };
     const strip = window.LedSim.mirror(look);
-    let device = null, orb = null, lastPaint = 0;
+    let device = null, lastPaint = 0;
     function frame(now) {
       if (now - lastPaint < 15 || document.hidden || !A.schemes) return;
       const dt = Math.min(100, now - lastPaint); lastPaint = now;
       const t = now - A.stateT0, talks = A.state === 'vos' || A.state === 'habla';
-      const level = talks ? voiceLevel(t, A.state === 'vos' ? 2500 : 3300) : 0;
-      strip.level(level);
+      strip.level(talks ? voiceLevel(t, A.state === 'vos' ? 2500 : 3300) : 0);
       strip.fill(light, N, performance.now());
-      orb?.set({ mode: window.LedSim.orbMode(A.state), amp: level });
       // Intensidad: igual que la tira (dormida baja más suave).
       const g = A.state === 'dormida' || A.state === 'duerme' ? Math.sqrt(A.intensity) : A.intensity;
       A.gain += (g - A.gain) * (1 - Math.exp(-dt / 120));
@@ -156,7 +154,7 @@ UX.view('luz', {
           </div>
           <button type="button" class="btn" id="l-play">${PLAY}Ver todos</button>
         </div>
-        <div class="stage" aria-hidden="true"><div class="orb sm"><canvas id="l-orb"></canvas></div><div class="device"><canvas id="l-device"></canvas></div></div>
+        <div class="stage" aria-hidden="true"><div class="device"><canvas id="l-device"></canvas></div></div>
         <p class="mut" id="l-cap" style="margin:10px 18px 0;text-align:center;font-size:13px"></p>
         <div style="padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px">
           <span class="mut" style="font-size:13px">Tocá un momento para verlo</span>
@@ -174,12 +172,10 @@ UX.view('luz', {
       ${grp('Avisos fijos', `<div class="fixed-chips"><span><i style="background:#e8193a"></i>Sin Wi‑Fi</span><span><i style="background:#e8702a"></i>Wi‑Fi débil</span><span><i style="background:#c41a80"></i>Sin servidor (va y viene)</span></div><div class="note">Valen para todos los estilos y no se cambian.</div>`)}`;
 
     device = window.BxDevice(el.querySelector('#l-device'));
-    orb = window.BxOrb(el.querySelector('#l-orb'));
-    orb.strip((out) => out.set(light));
     const loop = (ts) => { frame(ts); A.raf = requestAnimationFrame(loop); };
     A.raf = requestAnimationFrame(loop);
     UX.onLeave(() => {
-      cancelAnimationFrame(A.raf); orb.stop(); device.stop(); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
+      cancelAnimationFrame(A.raf); device.stop(); stopSeq(); clearTimeout(A.saveT); clearTimeout(A.flatT);
       if (A.usedDevice) post('/diag/leds/set/exit').catch(() => {});
     });
 
