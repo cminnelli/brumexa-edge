@@ -146,6 +146,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
+const { hasInternet }                                    = require('./lib/internet-check');
 const { createAnswerWatch, answerLimitMs } = require('./lib/answer-watch');
 const { createMissedSpeech } = require('./lib/missed-speech');
 const { createConnections }                              = require('./lib/connections');
@@ -1294,10 +1295,10 @@ function _withTimeout(promise, ms, message) {
 function _sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 async function _connectOnce({ micDevice, speakerDevice, listenFirst }) {
-  const { token, roomName, serverUrl: url, errorEtag } = await _withTimeout(
+  const { token, roomName, serverUrl: url, errorEtag, offlineEtag } = await _withTimeout(
     requestRoomToken({ listenFirst }), CONNECT_TIMEOUT_MS, 'Timeout pidiendo token (30s)'
   );
-  if (errorEtag !== undefined) localGreeting.noteEtags({ error: errorEtag });
+  localGreeting.noteEtags({ error: errorEtag, offline: offlineEtag });
   lastKnownLivekitUrl = url;
   latencyMarks.mark('startup.tokenOk');
 
@@ -1383,9 +1384,9 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
   throw lastError;
 }
 
-// "Uy, no me pude conectar…" con la voz del agente (frase grabada, se edita
-// en el admin).
-// "No me pude conectar": una sola vez por corte (2026-11-11). Si la siguen
+// Frase de error con la voz del agente (grabada). Hay dos: sin internet, o hay
+// internet pero no responde el servidor o el agente (esa se edita en el admin).
+// Una sola vez por corte (2026-11-11). Si la siguen
 // llamando sin conexión, solo se pone roja. Se rearma cuando la conexión vuelve
 // a andar (una charla que conecta, o la API que vuelve a responder).
 // Luz de "no pude": roja si falta el Wi-Fi; si no, la misma morada de "sin
@@ -1396,14 +1397,16 @@ function _failLight() {
 }
 let _connErrorSaid = false;
 function _connectionWorks() { _connErrorSaid = false; }
-function _sayConnectionError() {
+async function _sayConnectionError({ agentDown = false } = {}) {
   if (onboarding.isActive()) return;   // durante el onboarding habla solo el onboarding
   if (_connErrorSaid) { console.log('[greeting] sin conexión: la frase ya se dijo en este corte, solo luces rojas'); return; }
-  const phrase = localGreeting.get('error');
-  if (!phrase) return;
   _connErrorSaid = true;
+  // agentDown: el propio agente avisó que no puede, así que internet hay.
+  const offline = !agentDown && (_offlineReason() === 'wifi' || !(await hasInternet()));
+  const phrase = localGreeting.get(offline ? 'offline' : 'error') || localGreeting.get('error');
+  if (!phrase) { _connErrorSaid = false; return; }
   const speakerDevice = getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker';
-  console.log(`[greeting] no se pudo conectar → "${phrase.text}"`);
+  console.log(`[greeting] ${offline ? 'sin internet' : 'no responde el servidor o el agente'} → "${phrase.text}"`);
   lkSession.playChime(_scalePcm(phrase.pcm, lkSession.getSpeakerGain() * agentLevel.matchGain(phrase.pcm)), speakerDevice);
 }
 
@@ -1730,13 +1733,18 @@ setInterval(() => {
 // sala se cierra del todo para que la próxima vez arranque un agente nuevo.
 const ANSWER_TIMEOUT_MS = parseInt(getEnvVal('ANSWER_TIMEOUT_MS') || '12000', 10) || 12000;
 const answerWatch = createAnswerWatch();
+// El agente avisó que no va a poder contestar: no tiene sentido esperar los 12 s.
+// Igual te deja terminar de preguntar. Vale hasta la próxima charla, que prueba de cero.
+let _agentDown = false;
+lkSession.on('agent-down', () => { _agentDown = true; console.warn('[wake] el agente avisó que no puede contestar'); });
+lkSession.on('connected',  () => { _agentDown = false; });
 setInterval(() => {
   const first = _listen.phase === 'thinking' && _listen.asked;
   const again = !_listen.phase && _agentState === 'thinking';
   const waiting = lkSession.isActive() && !lkSession.isTeamWaiting() && (first || again);
-  const limitMs = answerLimitMs(ANSWER_TIMEOUT_MS, lkSession.getSilenceTimeout());
+  const limitMs = _agentDown ? 0 : answerLimitMs(ANSWER_TIMEOUT_MS, lkSession.getSilenceTimeout());
   if (!answerWatch.feed({ at: Date.now(), waiting, sounding: lkSession.isSpeakerBusy(), limitMs })) return;
-  console.warn(`[wake] el agente está pero no contestó en ${limitMs / 1000} s → aviso de error`);
+  console.warn(_agentDown ? '[wake] el agente no puede contestar → aviso de error' : `[wake] el agente está pero no contestó en ${limitMs / 1000} s → aviso de error`);
   _connErrorSaid = false;   // le hablaron y no hubo respuesta: se avisa siempre
   lkSession.stop('no-answer').catch(() => {});
 }, 250);
@@ -1856,7 +1864,7 @@ lkSession.on('disconnected',  d => {
     _listenReset();
     _failLight();
     startMicMonitor();
-    _sayConnectionError();
+    _sayConnectionError({ agentDown: d.reason === 'no-answer' && _agentDown });
     return;
   }
   // "hey brumexa" sin pregunta: se vuelve a dormir sin ningún sonido.
