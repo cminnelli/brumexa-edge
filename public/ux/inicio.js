@@ -34,7 +34,25 @@ UX.view('inicio', {
           ${range({ id: 'm-vol', label: 'Volumen', min: 0, max: 100, step: 5, value: 90, fmt: (v) => `${v}%`, infoText: 'Qué tan fuerte suena la voz de Brumexa por el parlante. En 0% no se oye.' })}
           <div class="row"><span class="lbl">Micrófono${info('Apagado, Brumexa no escucha nada: ni su nombre ni lo que le digas. Vuelve a prenderse sola si se reinicia.', 'Micrófono')}</span>${sw('m-mic', true, 'Micrófono')}</div>
         `))}
+        <div id="adm" hidden></div>
       </section>`;
+
+    // Accesos al admin, ya parados en esta Brumexa. Sin datos (API vieja o
+    // recién prendida) no se muestran.
+    const LINKS = [
+      ['Ver sus charlas', 'Qué le preguntaron y cómo terminó', (a) => ['/sessions', { equipo: a.deviceId }]],
+      ['Cambiar quién atiende', 'El agente y el nombre de esta Brumexa', (a) => [`/devices/${encodeURIComponent(a.deviceId)}`, { editar: '1' }]],
+      ['Enseñarle algo nuevo', 'Precios, preguntas frecuentes, documentos', () => ['/knowledge/importar', {}]],
+    ];
+    get('/panel/admin').then(({ admin: a }) => {
+      if (!a) return;
+      const box = el.querySelector('#adm');
+      box.innerHTML = grp('En el admin', card(LINKS.map(([t, s, to]) => {
+        const [path, q] = to(a);
+        return `<a class="row link" target="_blank" rel="noopener" href="${esc(`${a.url}${path}?${new URLSearchParams({ negocio: a.businessId, ...q })}`)}"><span class="stack"><span>${t}</span><span>${s}</span></span>${UX.CHEV}</a>`;
+      }).join('')));
+      box.hidden = false;
+    }).catch(() => {});
 
     const orb = window.BxOrb(el.querySelector('#orb'));
     UX.onLeave(() => orb.stop());

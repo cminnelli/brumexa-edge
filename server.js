@@ -2144,7 +2144,10 @@ require('./lib/remote-update').init({
 });
 // Cada cambio de etapa (tomó el pedido, instalando, falló…) sale en un latido ya.
 require('./lib/remote-update').onChange(() => deviceHeartbeat.nudge());
-require('./lib/device-health').init({ lkSession, getWifiStatus: getWifiStatusAsync, getNetworkHealth: getWifiNetworkHealth });
+require('./lib/device-health').init({
+  lkSession, getWifiStatus: getWifiStatusAsync, getNetworkHealth: getWifiNetworkHealth,
+  getControl: () => ({ volumen: volume.toPct(lkSession.getSpeakerGain()), luces: Math.round(leds.getIntensity() * 100), tranquilo: require('./lib/device-commands').isQuiet() }),
+});
 
 // Comandos del agente durante la charla (lib/device-commands.js): volumen,
 // luces y estado. El volumen va en %, la misma escala que la web (lib/volume.js).
@@ -2180,6 +2183,26 @@ require('./lib/device-commands').configure({
     };
   },
 });
+
+// Lo mismo desde el admin, por el latido (lib/remote-commands.js).
+const RESTART_DELAY_MS = 3000;   // tiempo para contarle a la API que ya va
+require('./lib/remote-commands').configure({
+  run: (code, value) => require('./lib/device-commands').remote(code, value),
+  isBusy: () => lkSession.isActive() || questionCapture.isActive() || !!_listen.phase,
+  ring: () => {
+    leds.calibrationDone(true);
+    soundEffects.playReadySound();
+    return { ok: true, sonido: soundEffects.getSoundsEnabled() };
+  },
+  restart: () => {
+    if (process.platform !== 'linux') return { ok: false, error: 'Solo se puede en la Raspberry' };
+    setTimeout(() => process.exit(0), RESTART_DELAY_MS);   // pm2 la levanta, igual que /configuracion/restart
+    return { ok: true };
+  },
+});
+
+// Dónde está el admin, para los accesos de Inicio (null hasta el primer latido).
+app.get('/panel/admin', (_req, res) => res.json({ admin: deviceHeartbeat.getAdmin() }));
 
 // PIN del modo encargado, desde Sistema › Modo encargado. Nunca se devuelve
 // ni se loguea: solo si hay uno puesto. Vacío = sin PIN (nadie cambia nada).
