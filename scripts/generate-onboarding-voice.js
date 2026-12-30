@@ -2,7 +2,7 @@
 
 /**
  * Genera sounds/onboarding/<clave>.wav (voz del onboarding) con ElevenLabs,
- * con la MISMA voz que el agente (Sofía por default). Se corre una vez en la
+ * con la MISMA voz y el mismo modelo que el agente (Martina por default). Se corre una vez en la
  * PC, no en la Pi; los .wav quedan en el repo y la Pi los reproduce sin
  * internet (lib/voice-prompts.js). Textos: KEYS de lib/voice-prompts.js.
  *
@@ -27,12 +27,13 @@ const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? pro
 if (arg('--env')) require('dotenv').config({ path: path.resolve(arg('--env')) });
 
 const API_KEY = process.env.ELEVENLABS_API_KEY;
-const VOICE   = process.env.ONBOARDING_VOICE_ID || 'h60rOzgfLmYsntfqgGu2'; // Sofía, la voz del agente
-const MODEL   = process.env.ELEVENLABS_TTS_MODEL || 'eleven_turbo_v2_5';
+const VOICE   = process.env.ONBOARDING_VOICE_ID || 'oq8K6jJPiW08295EbH2y'; // Martina, la voz del agente
+const MODEL   = process.env.ELEVENLABS_TTS_MODEL || 'eleven_v4_turbo';
+const DIALOGUE = /^eleven_v[34]/.test(MODEL);   // van por text-to-dialogue, que no acepta velocidad
 const only    = arg('--only') ? arg('--only').split(',') : null;
 const LEAD_MS = 120;   // silencio al inicio: el parlante no se come la primera sílaba
 // Un poco más pausada que la voz por default (que sonaba acelerada en frases
-// cortas). ONBOARDING_VOICE_SPEED la cambia (0,7–1,2 de ElevenLabs).
+// cortas). ONBOARDING_VOICE_SPEED la cambia (0,7–1,2). Solo modelos sin diálogo.
 const SPEED   = parseFloat(process.env.ONBOARDING_VOICE_SPEED || '0.9');
 
 const NORMALIZE_ONLY = process.argv.includes('--normalize');
@@ -42,10 +43,12 @@ const LIMIT     = 0.89;    // -1 dBFS: arriba de esto, limitador suave
 if (!API_KEY && !NORMALIZE_ONLY) { console.error('Falta ELEVENLABS_API_KEY (entorno o --env ruta/.env)'); process.exit(1); }
 
 async function tts(text) {
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_24000`, {
+  const res = await fetch(`https://api.elevenlabs.io/v1/${DIALOGUE ? 'text-to-dialogue' : `text-to-speech/${VOICE}`}?output_format=pcm_24000`, {
     method: 'POST',
     headers: { 'xi-api-key': API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: MODEL, language_code: 'es', voice_settings: { speed: SPEED } }),
+    body: JSON.stringify(DIALOGUE
+      ? { inputs: [{ text, voice_id: VOICE }], model_id: MODEL, language_code: 'es' }
+      : { text, model_id: MODEL, language_code: 'es', voice_settings: { speed: SPEED } }),
   });
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return Buffer.from(await res.arrayBuffer());

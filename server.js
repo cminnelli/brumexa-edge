@@ -1407,8 +1407,11 @@ async function _sayConnectionError({ agentDown = false } = {}) {
   if (!phrase) { _connErrorSaid = false; return; }
   const speakerDevice = getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker';
   console.log(`[greeting] ${offline ? 'sin internet' : 'no responde el servidor o el agente'} → "${phrase.text}"`);
-  lkSession.playChime(_scalePcm(phrase.pcm, lkSession.getSpeakerGain() * agentLevel.matchGain(phrase.pcm)), speakerDevice);
+  lkSession.playChime(_scalePcm(phrase.pcm, _voiceGain(phrase.pcm)), speakerDevice);
 }
+// Toda frase grabada (errores y onboarding) suena al volumen de la voz del agente.
+const _voiceGain = (pcm) => lkSession.getSpeakerGain() * agentLevel.matchGain(pcm);
+voicePrompts.setGain(_voiceGain);
 
 // ─── WAKEWORD: "hey brumexa" estilo Alexa ────────────────────────────────────
 // Al oírlo se pone a escuchar YA (luces de escuchando, sin ningún sonido) y se
