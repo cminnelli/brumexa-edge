@@ -1468,6 +1468,10 @@ function _questionDelivered(raw) {
   for (let i = 0; i + 1 < raw.length; i += 2) { const a = Math.abs(raw.readInt16LE(i)); if (a > peak) peak = a; }
   peak = Math.min(32767, peak * lkSession.getMicGain());
   console.log(`[wake] pregunta mandada al agente (${(raw.length / 32000).toFixed(1)} s, ganancia ×${lkSession.getMicGain()}, pico ${(20 * Math.log10(Math.max(peak, 1) / 32767)).toFixed(1)} dBFS)`);
+  // Destello corto: "ya te escuché". Va recién acá, con la pregunta ya mandada,
+  // para que el mic no lo grabe. Al decir "Hey Brumexa" no suena nada a propósito.
+  const heard = soundEffects.buildChimePcm('pregunta.wav', lkSession.getSpeakerFormat());
+  if (heard) lkSession.playChime(heard);
   // Mientras habla el agente, el mic se mutea solo.
   stopMicMonitor()
     .then(() => lkSession.publishMic())
@@ -1794,7 +1798,6 @@ lkSession.on('agent-audio',   () => {
   // Escuchando / pensando ("hey brumexa"): las luces siguen en ese estado.
   if (!_listen.phase) leds.waiting(lkSession.getSilenceTimeout());
   // Sin chime de "conectado": con "hey brumexa" se conecta en silencio.
-  // Si se quiere volver: soundEffects.buildLivekitChimePcm() + lkSession.playChime().
   void yaEstabaConfirmado;
   // Si la pregunta ya estaba grabada, sale ahora; si todavía hablás, va en vivo.
   _greetWhenReady();
@@ -2117,7 +2120,7 @@ setupLocalDebug(app, {
 });
 const { requestUpdate, cancelUpdate } = setupConfiguracion(app, { lkSession, ragAuth, requestRoomToken, runCalibration, getLastCalibration, getEnvVal, leds, startMicMonitor, stopMicMonitor });
 // Recién actualizada (lib/configuracion.js deja data/just-updated.json antes de
-// reiniciar): chime de "conectada" + cometa de festejo, para que se note que
+// reiniciar): sonido de "lista" + cometa de festejo, para que se note que
 // volvió con la versión nueva.
 function _celebrateIfJustUpdated() {
   const fs = require('fs');
@@ -2127,7 +2130,7 @@ function _celebrateIfJustUpdated() {
   console.log('[update] arrancó con la versión nueva → festejo');
   setTimeout(() => {
     try { leds.calibrationDone(true); } catch {}
-    try { soundEffects.playSound('livekit_conectado.wav'); } catch {}
+    try { soundEffects.playReadySound(); } catch {}
   }, 2500);
 }
 
