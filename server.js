@@ -146,6 +146,7 @@ const soundEffects                                     = require('./lib/sound-ef
 const ragAuth                                          = require('./lib/rag-auth');
 const { requestRoomToken, setCredentials: setTokenCredentials } = require('./lib/rag-token');
 const localGreeting                                      = require('./lib/local-greeting');
+const { createLinkHealth }                               = require('./lib/link-health');
 const { hasInternet }                                    = require('./lib/internet-check');
 const { createAnswerWatch, answerLimitMs } = require('./lib/answer-watch');
 const { createMissedSpeech } = require('./lib/missed-speech');
@@ -1363,11 +1364,13 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
       return r;
     } catch (e) {
       lastError = e;
+      linkHealth.fail(e.message);
       console.warn(`[session/start] intento ${attempt}/${MAX_CONNECT_ATTEMPTS} falló:`, e.message);
       // Si el intento fallido alcanzó a dejar la sesión a medio armar, hay
       // que soltarla antes de reintentar — lkSession.start() rechaza de
       // nuevo si ya está "activa".
       if (lkSession.isActive()) { try { await lkSession.stop('retry'); } catch {} }
+      if (linkHealth.isDown()) break;   // rechazo claro: insistir solo demora el aviso
       if (attempt < MAX_CONNECT_ATTEMPTS) await _sleep(RETRY_DELAY_MS);
     }
   }
@@ -1381,30 +1384,32 @@ async function startSession({ micDevice, speakerDevice, listenFirst = false }) {
   _listenReset();
   _failLight();
   _sayConnectionError();
+  _schedulePreconnect(15000);
   throw lastError;
 }
 
 // Frase de error con la voz del agente (grabada). Hay dos: sin internet, o hay
 // internet pero no responde el servidor o el agente (esa se edita en el admin).
-// Una sola vez por corte (2026-11-11). Si la siguen
-// llamando sin conexión, solo se pone roja. Se rearma cuando la conexión vuelve
-// a andar (una charla que conecta, o la API que vuelve a responder).
+// Suena cada vez que la llaman y no puede (2026-12-31; antes, una sola vez por
+// corte: la seguían llamando y parecía muerta). Solo se saltea si todavía está
+// sonando la anterior.
 // Luz de "no pude": roja si falta el Wi-Fi; si no, la misma morada de "sin
 // servidor", que queda hasta que Brumexa vuelva a contestar.
 function _failLight() {
   if (_offlineReason() === 'wifi') leds.brumexaError(4000);
   else leds.answerFailed();
 }
-let _connErrorSaid = false;
-function _connectionWorks() { _connErrorSaid = false; }
+const linkHealth = createLinkHealth();   // ¿la sala de voz deja entrar?
+let _errorPhraseUntil = 0;
 async function _sayConnectionError({ agentDown = false } = {}) {
   if (onboarding.isActive()) return;   // durante el onboarding habla solo el onboarding
-  if (_connErrorSaid) { console.log('[greeting] sin conexión: la frase ya se dijo en este corte, solo luces rojas'); return; }
-  _connErrorSaid = true;
+  if (Date.now() < _errorPhraseUntil) return;
+  _errorPhraseUntil = Date.now() + 3000;   // mientras prueba internet; abajo va lo que dura la frase
   // agentDown: el propio agente avisó que no puede, así que internet hay.
   const offline = !agentDown && (_offlineReason() === 'wifi' || !(await hasInternet()));
   const phrase = (offline && localGreeting.next('offline')) || localGreeting.next('error');
-  if (!phrase) { _connErrorSaid = false; return; }
+  if (!phrase) return;
+  _errorPhraseUntil = Date.now() + phrase.pcm.length / 96;   // 48 kHz mono de 16 bits: 96 bytes por ms
   const speakerDevice = getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker';
   console.log(`[greeting] ${offline ? 'sin internet' : 'no responde el servidor o el agente'} → "${phrase.text}"`);
   lkSession.playChime(_scalePcm(phrase.pcm, _voiceGain(phrase.pcm)), speakerDevice);
@@ -1537,12 +1542,15 @@ function _onWake({ forceOffline } = {}) {
   // (arranca la bienvenida o recuerda qué hacer). Nunca abre una charla: no
   // hay red, y reintentar el Wi-Fi bajaría el AP del celular.
   if (onboarding.onWake()) return;
-  if (lkSession.isActive() || questionCapture.isActive()) return;
-  const offline = forceOffline || _offlineReason();
+  // La pre-conexión está entrando a la sala: no es una charla. Se escucha la
+  // pregunta igual y se llama al agente apenas entra (antes se ignoraba el wake).
+  const joining = _preBusy && lkSession.isActive();
+  if ((lkSession.isActive() && !joining) || questionCapture.isActive()) return;
+  const offline = forceOffline || _offlineReason() || (linkHealth.isDown() ? 'server' : null);
   // Sala pre-conectada (sin agente): se llama al agente, sin armar sala.
   const pre = !offline && lkSession.isPreconnected();
   // Ventana caliente: la sala y el agente siguen de la charla anterior.
-  const warm = !pre && !lkSession.isPreconnected() && lkSession.isWarm() && lkSession.resume();
+  const warm = !pre && !joining && !lkSession.isPreconnected() && lkSession.isWarm() && lkSession.resume();
   if (!warm && offline) return _wakeOffline(offline);
   if (!warm) latencyMarks.mark('startup.wake');
   const micDevice     = getEnvVal('MIC_ALSA_DEVICE')     || 'plughw:0,0';
@@ -1579,8 +1587,15 @@ function _onWake({ forceOffline } = {}) {
   lkSession.setCapturing(true);
   // En caliente el agente ya está: la pregunta va en vivo desde ya.
   if (warm) return _startQuestionStream();
-  if (pre) { _agentConfirmed = false; latencyMarks.mark('startup.sessionStart'); lkSession.summon(); return; }
+  if (joining) { _wakeOnJoin = true; return; }
+  if (pre) return _summonAgent();
   startSession({ micDevice, speakerDevice, listenFirst: true }).catch(e => console.warn('[wakeword-gate] startSession:', e.message));
+}
+
+function _summonAgent() {
+  _agentConfirmed = false;
+  latencyMarks.mark('startup.sessionStart');
+  lkSession.summon();
 }
 
 // ─── Sala pre-conectada ─────────────────────────────────────────────────────
@@ -1589,6 +1604,7 @@ function _onWake({ forceOffline } = {}) {
 // 1–6 s). Se arma al arrancar y después de cada charla. PRECONNECT=false la apaga.
 let _preTimer = null;
 let _preBusy = false;
+let _wakeOnJoin = false;   // la llamaron mientras entraba a la sala
 function _schedulePreconnect(ms = 2000) {
   if (getEnvVal('PRECONNECT') === 'false' || !DEVICE_CONFIGURED) return;
   clearTimeout(_preTimer);
@@ -1613,12 +1629,24 @@ async function _preconnect() {
       micDevice: getEnvVal('MIC_ALSA_DEVICE') || 'plughw:0,0',
       speakerDevice: getEnvVal('SPEAKER_ALSA_DEVICE') || 'brumexa_speaker',
     }), CONNECT_TIMEOUT_MS, 'Timeout conectando a LiveKit (30s)');
+    linkHealth.ok();
+    if (_wakeOnJoin) {
+      _wakeOnJoin = false;
+      if (_listen.phase && lkSession.isPreconnected()) return _summonAgent();
+    }
     if (moved() && lkSession.isPreconnected()) return void lkSession.stop('restart').catch(() => {});
     // Renovar la sala cada tanto (el token dura 1 h).
     clearTimeout(_preTimer);
     _preTimer = setTimeout(() => { if (lkSession.isPreconnected()) lkSession.stop('preconnect-refresh').catch(() => {}); }, 45 * 60 * 1000);
   } catch (e) {
     console.warn('[preconnect] no se pudo pre-conectar:', e.message);
+    linkHealth.fail(e.message);
+    if (_wakeOnJoin) {
+      _wakeOnJoin = false;
+      _listenReset();
+      _failLight();
+      _sayConnectionError();
+    }
     if (lkSession.isPreconnected()) await lkSession.stop('preconnect-failed').catch(() => {});
     _schedulePreconnect(15000);
   } finally {
@@ -1744,7 +1772,7 @@ const answerWatch = createAnswerWatch();
 // Igual te deja terminar de preguntar. Vale hasta la próxima charla, que prueba de cero.
 let _agentDown = false;
 lkSession.on('agent-down', () => { _agentDown = true; console.warn('[wake] el agente avisó que no puede contestar'); });
-lkSession.on('connected',  () => { _agentDown = false; });
+lkSession.on('connected',  () => { _agentDown = false; linkHealth.ok(); });
 setInterval(() => {
   const first = _listen.phase === 'thinking' && _listen.asked;
   const again = !_listen.phase && _agentState === 'thinking';
@@ -1752,7 +1780,6 @@ setInterval(() => {
   const limitMs = _agentDown ? 0 : answerLimitMs(ANSWER_TIMEOUT_MS, lkSession.getSilenceTimeout());
   if (!answerWatch.feed({ at: Date.now(), waiting, sounding: lkSession.isSpeakerBusy(), limitMs })) return;
   console.warn(_agentDown ? '[wake] el agente no puede contestar → aviso de error' : `[wake] el agente está pero no contestó en ${limitMs / 1000} s → aviso de error`);
-  _connErrorSaid = false;   // le hablaron y no hubo respuesta: se avisa siempre
   lkSession.stop('no-answer').catch(() => {});
 }, 250);
 
@@ -1794,7 +1821,6 @@ lkSession.on('agent-ready', () => {
 lkSession.on('agent-audio',   () => {
   const yaEstabaConfirmado = _agentConfirmed;
   _agentConfirmed = true;
-  _connectionWorks();
   // Escuchando / pensando ("hey brumexa"): las luces siguen en ese estado.
   if (!_listen.phase) leds.waiting(lkSession.getSilenceTimeout());
   // Sin chime de "conectado": con "hey brumexa" se conecta en silencio.
@@ -1838,6 +1864,9 @@ lkSession.on('resting', ({ reason }) => {
   try { soundEffects.playSound('livekit_desconectado.wav'); } catch (e) { console.warn('[lk-session-evt] playSound desconectado:', e.message); }
 });
 lkSession.on('disconnected',  d => {
+  // No llegó a entrar a la sala: no terminó ninguna charla (ni luces ni sonido de
+  // despedida). Avisa el que intentó conectar (startSession o la pre-conexión).
+  if (d.reason === 'connect-failed' && !lkSession.getStatus().isReconnecting) return;
   // Se cerró la sala pre-conectada (renovación, red, sala nueva encima): sin avisos.
   if (d.preconnect) {
     if (typeof d.reason === 'number') { if (d.reason !== 1) lkSession.stop('preconnect-dropped').catch(() => {}); return; }
@@ -2276,7 +2305,6 @@ httpServer.listen(PORT, async () => {
       onChange: (up) => {
         leds.setServerHealth(up);
         if (up) {
-          _connectionWorks();
           ragAuth.ensureAuth().catch(e => console.warn('[server] login al volver:', e.message));
           setTimeout(() => localGreeting.refresh(), 1000);
         }
